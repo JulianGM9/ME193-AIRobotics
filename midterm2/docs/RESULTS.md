@@ -53,3 +53,8 @@ Confusion matrix (rows = true, columns = predicted):
 - Train 94% vs. validation 77%: a large gap between seen and unseen sessions. Validation accuracy also bounces ±5% from epoch to epoch, because it is a single session.
 
 Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`, `augmentation_grid.png`, `mistakes_val.png`.
+
+## Phase 4: Live demo (2026-11-09)
+- `scripts/live.py`: live prediction, confidence, all 7 softmax bars, held-frames counter, snapshots.
+- **Mac inference time: 0.61 ms median per frame** (CPU, M1, batch of 1, 200 runs). The camera runs at about 30 fps, so inference is under 2% of the frame budget.
+- Decision after run 1: **raise the stand** so the whole hand, including the thumb, fits in the frame. The S01–S06 data from the low camera will be archived as the "rig 1" baseline and all sessions re-recorded.
