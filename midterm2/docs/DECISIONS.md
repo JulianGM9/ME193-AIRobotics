@@ -57,3 +57,19 @@ Each entry gives what we chose, why, and what else we considered. Newest entries
 - a locked test set
 - the board/ app layout
 - the Bridge RPC between the board's two halves
+
+## Phase 1: Environment and camera (2026-11-09)
+
+**D13. The webcam is identified by three checks, never by a hard-coded index.** OpenCV on macOS only has indices, and they can reorder. `handlock/camera.py` requires:
+- the AVFoundation name is not FaceTime (FaceTime cameras are never opened, not even to probe them);
+- the camera delivers 1920×1080 (the M1 FaceTime camera tops out at 1280×720);
+- no iPhone / Continuity Camera is connected.
+
+Once a camera is confirmed, its name is saved in `configs/camera.json`, and every later run requires that exact name. Considered: a hard-coded `index=1`, rejected because it fails silently when macOS reorders the cameras.
+
+**D14. Capture at 1280×720 and store the ROI at 128×128.** The square ROI (about 600 px) is far larger than what we store, so 1080p would add nothing but decode cost, which matters on the UNO Q. Shrinking uses `INTER_AREA`, which averages pixels instead of skipping them, so thin finger gaps don't alias. The ROI is set live in `scripts/preview.py` and saved to `configs/camera.json`, alongside the camera name, as the "rig calibration".
+
+**D15. The ROI and the model input are 16:9 rectangles, not squares (this replaces the sizes in D4 and D6).** In a 1280×720 feed the largest square is 720×720, and a spread hand plus wrist didn't fit in it. A 16:9 box uses the whole sensor and matches the hand's shape when the fingers point along the long side.
+- The ROI is stored as [x, y, w, h] with h always w·9/16, and is shown in the preview at 192×108.
+- The model input is 1×72×128. It halves cleanly 3 times to 64×9×16 = 9,216, the same flatten size as the 96×96 square plan, so the linear layer and the total (88,071 parameters) are unchanged.
+- Trade-off: about 3 mm per pixel instead of 2.6 mm if the box covers about 38 cm. Fingers are still about 5–6 px wide. Images are stored larger than the model input, so the resolution can be raised later without re-collecting.

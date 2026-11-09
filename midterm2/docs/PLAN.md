@@ -10,8 +10,8 @@ Why each choice was made: [DECISIONS.md](DECISIONS.md). Numbers and problems: [R
 "Full HD webcam" ──USB──▶ Mac
   │ 1280×720 frame
   ▼
-preprocess.py:  crop fixed ROI → grayscale → resize 96×96 → per-image normalize
-  │ tensor 1×1×96×96
+preprocess.py:  crop fixed 16:9 ROI → grayscale → resize 128×72 → per-image normalize
+  │ tensor 1×1×72×128 (N×C×H×W)
   ▼
 FingerCNN (PyTorch, MPS/CPU) → 7 logits → softmax → (class, confidence)
   │
@@ -67,7 +67,7 @@ Finger conventions (palm down, hand entering from the same edge):
 
 ## Data
 - About 300 images per class (about 400 for `3`). Captured with a burst key at about 5 fps while the hand moves slowly.
-- Stored as 128×128 grayscale PNG, about 20 MB in total, committed to git.
+- Stored as 192×108 grayscale PNG (16:9, matching the ROI), about 25 MB in total, committed to git. The model input is 128×72.
 
 | Session | Hand | Lighting | Split |
 |---|---|---|---|
@@ -83,13 +83,13 @@ The split is by session, never by image, because burst frames are near-duplicate
 ## Model: FingerCNN (88,071 parameters)
 | Layer | Output (C×H×W) | Params |
 |---|---|---|
-| Input | 1×96×96 | 0 |
-| Conv 5×5, 1→16, pad 2 + ReLU | 16×96×96 | 416 |
-| MaxPool 2 | 16×48×48 | 0 |
-| Conv 3×3, 16→32, pad 1 + ReLU | 32×48×48 | 4,640 |
-| MaxPool 2 | 32×24×24 | 0 |
-| Conv 3×3, 32→64, pad 1 + ReLU | 64×24×24 | 18,496 |
-| MaxPool 2 | 64×12×12 | 0 |
+| Input | 1×72×128 | 0 |
+| Conv 5×5, 1→16, pad 2 + ReLU | 16×72×128 | 416 |
+| MaxPool 2 | 16×36×64 | 0 |
+| Conv 3×3, 16→32, pad 1 + ReLU | 32×36×64 | 4,640 |
+| MaxPool 2 | 32×18×32 | 0 |
+| Conv 3×3, 32→64, pad 1 + ReLU | 64×18×32 | 18,496 |
+| MaxPool 2 | 64×9×16 | 0 |
 | Flatten + Dropout 0.3 | 9,216 | 0 |
 | Linear 9216→7 | 7 | 64,519 |
 

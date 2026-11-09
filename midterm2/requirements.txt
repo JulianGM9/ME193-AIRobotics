@@ -1,0 +1,10 @@
+# Mac side. Install into the repo-root venv, from midterm2/:
+#   ../.venv/bin/pip install -r requirements.txt
+torch>=2.4
+torchvision
+numpy
+opencv-python
+matplotlib
+pyyaml
+pyobjc-framework-AVFoundation  # camera names on macOS (handlock/camera.py)
+pytest
