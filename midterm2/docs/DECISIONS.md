@@ -73,3 +73,13 @@ Once a camera is confirmed, its name is saved in `configs/camera.json`, and ever
 - The ROI is stored as [x, y, w, h] with h always w·9/16, and is shown in the preview at 192×108.
 - The model input is 1×72×128. It halves cleanly 3 times to 64×9×16 = 9,216, the same flatten size as the 96×96 square plan, so the linear layer and the total (88,071 parameters) are unchanged.
 - Trade-off: about 3 mm per pixel instead of 2.6 mm if the box covers about 38 cm. Fingers are still about 5–6 px wide. Images are stored larger than the model input, so the resolution can be raised later without re-collecting.
+
+## Phase 2: Data collection tool (2026-11-09)
+
+**D16. The camera sees only part of the hand, and that's OK.** The network learns what the training data shows. Requirements: the fist must be clearly in frame, the thumb must be visible for 5 (it's the only difference from 4), and insertion depth varies by about ±3 cm during collection.
+
+**D17. Store raw grayscale pixels (0–255) and normalize later, in `to_input()`.** Keeping the raw data means preprocessing can change without re-collecting. The normalization is **per-image** (x − mean) / std, which matches the m & b exercise: ∂L/∂m = error·x, so raw pixels up to 255 would make the weight gradients about 255× larger than the bias gradients, and no single learning rate would suit both. Per-image (not dataset-wide) also cancels brightness differences between sessions, and between the Mac and the UNO Q.
+
+**D18. Capture by toggling, not by holding a key.** OpenCV gives no key-release events, and the OS key repeat pauses before it starts, so holding a key would save in uneven bursts. Press a class key to start, Space to stop, with an automatic stop at 60. Saves 5 images/s, because at 30 fps neighbouring frames are near-identical, so faster saving adds files without new information. `u` undoes the last burst, because a mislabeled burst is the most harmful kind of data error.
+
+**D19. Per-session targets: 60 images per class, 80 for `3`.** Over 6 sessions that's about 360 per class (about 480 for 3), with about 240 per class in the 4 training sessions. One session is about 90 s of recording.
