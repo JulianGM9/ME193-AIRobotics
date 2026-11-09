@@ -113,3 +113,27 @@ Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`,
 - **Cause:** OpenCV numbers macOS cameras by sorted **uniqueID**, while our name lookup used AVFoundation's listing order. After the replug, AVFoundation listed FaceTime first, but OpenCV still had the SK-C201 (uniqueID `0x1144…`, which sorts before `EAB7A68F-…`) at index 0. So the name "SK-C201" was matched to OpenCV index 1, which is really the FaceTime camera, and that capped at 1280×720.
 - **The safety net worked:** the 1080p fingerprint refused the FaceTime camera, so no data was captured from it. That camera was briefly opened during the probe.
 - **Fix:** `mac_camera_names()` now sorts by uniqueID, the same way OpenCV does. Index 0 = SK-C201 at 1920×1080, and FaceTime (index 1) is skipped without being opened.
+
+### Rotation robustness (live observation: a 1 was read as 2 until the hand was turned to a "desirable" angle)
+Angle probe of the final model: training images rotated by a fixed angle, accuracy per class.
+| Class | 0° | ±15° | ±25° | ±35° | ±45° |
+|---|---|---|---|---|---|
+| 1 | 95% | 87–94% | 65–84% | 58% | 37–58% |
+| 3 | 98% | 90–93% | 60–74% | 21–49% | 8–23% |
+| 4 | 87% | 79–85% | 66–67% | 37–64% | 28–52% |
+
+Accuracy holds within the ±20° the network was trained on and collapses beyond. A CNN is not rotation-invariant: convolution reuses the same filter at every *position*, so shifts come for free, but a rotated finger is a different pattern. (The `none` row also dropped at ±25°, an artifact: rotating empty paper smears the stand's edge lines.)
+
+Cross-validation with wider augmentation (rotation ±40°, shift and scale ±15%), compared with ±20°/±10%:
+| Held out | ±20° | ±40° |
+|---|---|---|
+| S01 | 90.6% | 88.1% |
+| S02 | 88.4% | 88.4% |
+| S03 | 79.9% | 78.3% |
+| S04 | 96.6% | 89.6% |
+| S05 | 68.9% | 60.7% |
+| mean | **84.9%** | 81.0% |
+
+- The difference is within run-to-run noise. More importantly, S01–S05 contain mostly upright hands, so this test can't reward rotation robustness: **a validation set only measures what it contains.**
+- Next: record S07 with deliberately varied angles, and score ±20° and ±40° final models (both trained on S01–S05) on it.
+- Files: `reports/crossval_rot20.json`, `reports/crossval_rot40.json`.
