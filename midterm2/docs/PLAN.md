@@ -1,6 +1,6 @@
 # Plan: Hand-Gesture Neural Network Lock
 
-Approved 2026-11-09 (Phase 0). Soft deadline: Tue 2026-11-10 night. Hard deadline: Thu 2026-11-12 morning.
+Approved 2026-11-09 (Phase 0). **Updated for rig 2:** the box shape is chosen per rig (4:3 default, D23), so the 16:9 sizes below are rig 1's; see DECISIONS.md D23 for the 4:3 shapes. Soft deadline: Tue 2026-11-10 night. Hard deadline: Thu 2026-11-12 morning.
 Why each choice was made: [DECISIONS.md](DECISIONS.md). Numbers and problems: [RESULTS.md](RESULTS.md).
 
 ## System

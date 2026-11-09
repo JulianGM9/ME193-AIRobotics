@@ -1,7 +1,8 @@
 """Dataset layout on disk (PLAN.md "Data", DECISIONS.md D1, D5).
 
-  data/raw/<session>/<class>/<session>_<class>_<nnnn>.png   192x108 grayscale, raw 0-255
-  data/sessions.csv                                         one row per capture session
+  data/raw/<session>/<class>/<session>_<class>_<nnnn>.png   grayscale at the rig's stored size, raw 0-255
+  data/sessions.csv                                         one row per capture session, with the box used
+  data/archive/rig1/                                        the first, low-camera rig (16:9), kept as a baseline
 """
 import csv
 from datetime import date
@@ -12,7 +13,7 @@ RAW = ROOT / "data" / "raw"
 SESSIONS_CSV = ROOT / "data" / "sessions.csv"
 
 CLASSES = ["none", "0", "1", "2", "3", "4", "5"]  # index in this list = the network's output index
-SESSION_FIELDS = ["session", "person", "hand", "lighting", "notes", "date"]
+SESSION_FIELDS = ["session", "person", "hand", "lighting", "notes", "date", "aspect", "roi"]
 
 
 def read_sessions():
@@ -27,7 +28,7 @@ def next_session_id():
     return f"S{max(ids, default=0) + 1:02d}"
 
 
-def add_session(session, person, hand, lighting, notes):
+def add_session(session, person, hand, lighting, notes, aspect, roi):
     new = not SESSIONS_CSV.exists()
     SESSIONS_CSV.parent.mkdir(parents=True, exist_ok=True)
     with SESSIONS_CSV.open("a", newline="") as f:
@@ -35,7 +36,8 @@ def add_session(session, person, hand, lighting, notes):
         if new:
             w.writeheader()
         w.writerow({"session": session, "person": person, "hand": hand, "lighting": lighting,
-                    "notes": notes, "date": date.today().isoformat()})
+                    "notes": notes, "date": date.today().isoformat(),
+                    "aspect": aspect, "roi": " ".join(map(str, roi))})
 
 
 def class_files(session, cls):

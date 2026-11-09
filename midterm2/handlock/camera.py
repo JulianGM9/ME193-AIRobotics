@@ -21,7 +21,7 @@ CAMERA_JSON = ROOT / "configs" / "camera.json"
 
 CAPTURE_W, CAPTURE_H = 1280, 720
 PROBE_W, PROBE_H = 1920, 1080
-DEFAULT_ROI = [80, 45, 1120, 630]  # centered 16:9 box in 1280x720
+DEFAULT_ASPECT, DEFAULT_ROI = "4:3", [160, 0, 960, 720]  # largest centered 4:3 box in 1280x720
 PHONE_WORDS = ("iphone", "continuity")
 
 
@@ -66,16 +66,17 @@ def probe(index):
 
 
 def load_rig():
-    rig = {"name": None, "roi": DEFAULT_ROI}
+    """{"name", "aspect", "roi"}. A camera.json without "aspect" predates D23 and was 16:9."""
+    rig = {"name": None, "aspect": DEFAULT_ASPECT, "roi": DEFAULT_ROI}
     if CAMERA_JSON.exists():
-        rig.update(json.loads(CAMERA_JSON.read_text()))
-    rig["roi"] = clamp_roi(rig["roi"], CAPTURE_W, CAPTURE_H)
+        rig.update({"aspect": "16:9"} | json.loads(CAMERA_JSON.read_text()))
+    rig["roi"] = clamp_roi(rig["roi"], CAPTURE_W, CAPTURE_H, rig["aspect"])
     return rig
 
 
-def save_rig(name, roi):
+def save_rig(name, aspect, roi):
     CAMERA_JSON.parent.mkdir(exist_ok=True)
-    CAMERA_JSON.write_text(json.dumps({"name": name, "roi": roi}, indent=2) + "\n")
+    CAMERA_JSON.write_text(json.dumps({"name": name, "aspect": aspect, "roi": roi}, indent=2) + "\n")
 
 
 def survey():

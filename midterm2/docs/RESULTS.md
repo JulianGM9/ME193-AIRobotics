@@ -58,3 +58,7 @@ Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`,
 - `scripts/live.py`: live prediction, confidence, all 7 softmax bars, held-frames counter, snapshots.
 - **Mac inference time: 0.61 ms median per frame** (CPU, M1, batch of 1, 200 runs). The camera runs at about 30 fps, so inference is under 2% of the frame budget.
 - Decision after run 1: **raise the stand** so the whole hand, including the thumb, fits in the frame. The S01–S06 data from the low camera will be archived as the "rig 1" baseline and all sessions re-recorded.
+
+## Rig 2: Raised stand (2026-11-09)
+- Stand raised so more of the hand fits. The stand's edges now show at the sides of the frame, so the box becomes 4:3 (D23).
+- Rig 1 is archived (D24). The baseline to beat is **76.7% validation** (5: 42%, 3: 64%).

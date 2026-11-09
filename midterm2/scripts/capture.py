@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from handlock.camera import find_external, load_rig, open_capture
 from handlock.data import CLASSES, RAW, add_session, class_files, counts, next_session_id, read_sessions
-from handlock.preprocess import STORED_H, STORED_W, crop_roi, to_stored
+from handlock.preprocess import crop_roi, stored_size, to_stored
 
 SAVE_EVERY_S = 0.2
 TARGET = {c: (80 if c == "3" else 60) for c in CLASSES}  # per session
@@ -41,7 +41,7 @@ def parse_args():
     return p.parse_args()
 
 
-def start_session(args):
+def start_session(args, rig):
     known = {r["session"] for r in read_sessions()}
     if args.session:
         if args.session not in known:
@@ -50,7 +50,7 @@ def start_session(args):
     if not args.hand or not args.lighting:
         sys.exit("A new session needs --hand and --lighting")
     session = next_session_id()
-    add_session(session, args.person, args.hand, args.lighting, args.notes)
+    add_session(session, args.person, args.hand, args.lighting, args.notes, rig["aspect"], rig["roi"])
     return session
 
 
@@ -60,9 +60,10 @@ def next_index(session, cls):
 
 
 def draw(view, stored, session, recording, burst, session_counts, total_counts):
-    inset = cv2.resize(stored, (2 * STORED_W, 2 * STORED_H), interpolation=cv2.INTER_NEAREST)
-    view[10:10 + 2 * STORED_H, 10:10 + 2 * STORED_W] = cv2.cvtColor(inset, cv2.COLOR_GRAY2BGR)
-    x0 = 2 * STORED_W + 30
+    sh, sw = stored.shape
+    inset = cv2.resize(stored, (2 * sw, 2 * sh), interpolation=cv2.INTER_NEAREST)
+    view[10:10 + 2 * sh, 10:10 + 2 * sw] = cv2.cvtColor(inset, cv2.COLOR_GRAY2BGR)
+    x0 = 2 * sw + 30
     cv2.putText(view, f"{session}   this session / all sessions", (x0, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
     for i, c in enumerate(CLASSES):
         n = session_counts[c]
@@ -70,18 +71,19 @@ def draw(view, stored, session, recording, burst, session_counts, total_counts):
         cv2.putText(view, f"{c:>4}: {n:3d}/{TARGET[c]}   ({total_counts[c]})", (x0, 60 + 28 * i),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
     if recording:
-        cv2.circle(view, (40, 2 * STORED_H + 50), 14, (0, 0, 255), -1)
-        cv2.putText(view, f"REC  class {recording}   {len(burst)}", (65, 2 * STORED_H + 60),
+        cv2.circle(view, (40, 2 * sh + 50), 14, (0, 0, 255), -1)
+        cv2.putText(view, f"REC  class {recording}   {len(burst)}", (65, 2 * sh + 60),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
 
 
 def main():
     args = parse_args()
-    session = start_session(args)
     rig = load_rig()
     cam = find_external(rig["name"])
+    session = start_session(args, rig)
     cap = open_capture(cam)
-    print(f"Session {session}, camera [{cam.index}] {cam.name}, ROI {rig['roi']}")
+    size = stored_size(rig["aspect"])
+    print(f"Session {session}, camera [{cam.index}] {cam.name}, shape {rig['aspect']}, ROI {rig['roi']}")
 
     recording, burst, last_burst, last_save = None, [], [], 0.0
     session_counts, total_counts = counts([session]), counts()
@@ -92,7 +94,7 @@ def main():
             print("Frame grab failed - was the webcam unplugged?")
             break
         now = time.monotonic()
-        stored = to_stored(crop_roi(frame, rig["roi"]))
+        stored = to_stored(crop_roi(frame, rig["roi"]), size)
 
         if recording and now - last_save >= SAVE_EVERY_S:
             folder = RAW / session / recording

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from handlock.camera import find_external, load_rig, open_capture
 from handlock.model import FingerCNN
-from handlock.preprocess import INPUT_H, INPUT_W, crop_roi, to_input, to_stored
+from handlock.preprocess import crop_roi, to_input, to_stored
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = ROOT / "reports" / "live_snapshots"
@@ -31,7 +31,7 @@ GREEN, ORANGE, WHITE, GRAY = (0, 200, 0), (0, 165, 255), (255, 255, 255), (90, 9
 
 def load_model():
     ck = torch.load(ROOT / "models" / "model.pt", weights_only=False)
-    model = FingerCNN(dropout=ck["config"]["model"]["dropout"])
+    model = FingerCNN(ck["input_wh"], dropout=ck["config"]["model"]["dropout"])
     model.load_state_dict(ck["state_dict"])
     model.eval()
     prep = json.loads((ROOT / "models" / "preprocess.json").read_text())
@@ -52,9 +52,13 @@ def draw_bars(view, probs, classes, top):
 def main():
     model, classes, prep = load_model()
     rig = load_rig()
-    if rig["roi"] != prep["roi_xywh"] or rig["name"] != prep["camera_name"]:
-        print(f"WARNING: the rig changed since training (now {rig['name']} {rig['roi']}, "
-              f"trained with {prep['camera_name']} {prep['roi_xywh']}). Expect worse predictions until retraining.")
+    if [rig["name"], rig["aspect"], rig["roi"]] != [prep["camera_name"], prep["aspect"], prep["roi_xywh"]]:
+        print(f"WARNING: the rig changed since training (now {rig['name']} {rig['aspect']} {rig['roi']}, trained with "
+              f"{prep['camera_name']} {prep['aspect']} {prep['roi_xywh']}). Expect worse predictions until retraining.")
+    if rig["aspect"] != prep["aspect"]:
+        raise SystemExit("The box shape differs from the model's; retrain, or set the shape back in preview.py.")
+    stored_wh, input_wh = tuple(prep["stored_size_wh"]), tuple(prep["input_size_wh"])
+    in_w, in_h = input_wh
     cam = find_external(rig["name"])
     cap = open_capture(cam)
     SNAPSHOTS.mkdir(parents=True, exist_ok=True)
@@ -65,8 +69,8 @@ def main():
         if not ok:
             print("Frame grab failed - was the webcam unplugged?")
             break
-        stored = to_stored(crop_roi(frame, rig["roi"]))
-        x = torch.from_numpy(to_input(stored))[None, None]  # (1, 1, 72, 128)
+        stored = to_stored(crop_roi(frame, rig["roi"]), stored_wh)
+        x = torch.from_numpy(to_input(stored, input_wh))[None, None]  # (1, 1, H, W)
         t0 = time.perf_counter()
         with torch.no_grad():
             probs = F.softmax(model(x), dim=1)[0].numpy()
@@ -82,10 +86,10 @@ def main():
         rx, ry, rw, rh = rig["roi"]
         color = GREEN if probs[top] >= CONFIDENT else ORANGE
         cv2.rectangle(view, (rx, ry), (rx + rw - 1, ry + rh - 1), color, 4)
-        net_in = cv2.normalize(to_input(stored), None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-        view[10:10 + 2 * INPUT_H, 10:10 + 2 * INPUT_W] = cv2.cvtColor(
-            cv2.resize(net_in, (2 * INPUT_W, 2 * INPUT_H), interpolation=cv2.INTER_NEAREST), cv2.COLOR_GRAY2BGR)
-        cv2.putText(view, "network input", (14, 2 * INPUT_H + 32), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
+        net_in = cv2.normalize(x[0, 0].numpy(), None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+        view[10:10 + 2 * in_h, 10:10 + 2 * in_w] = cv2.cvtColor(
+            cv2.resize(net_in, (2 * in_w, 2 * in_h), interpolation=cv2.INTER_NEAREST), cv2.COLOR_GRAY2BGR)
+        cv2.putText(view, "network input", (14, 2 * in_h + 32), cv2.FONT_HERSHEY_SIMPLEX, 0.6, WHITE, 2)
         cv2.putText(view, f"{classes[top]}", (30, view.shape[0] - 60), cv2.FONT_HERSHEY_SIMPLEX, 4, color, 8)
         cv2.putText(view, f"{probs[top]:.0%}   held {held} frames", (30 + 60 * len(classes[top]) + 50, view.shape[0] - 70),
                     cv2.FONT_HERSHEY_SIMPLEX, 1.1, color, 3)

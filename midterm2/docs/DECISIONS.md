@@ -95,3 +95,21 @@ Once a camera is confirmed, its name is saved in `configs/camera.json`, and ever
 - Gaussian blur p = 0.2 and pixel noise σ = 3.
 
 **D22. Keep the epoch with the lowest validation loss.** Loss is smoother than accuracy on a 468-image validation set. The final epoch isn't automatically the best, because validation performance bounces around.
+
+## Rig 2: Raised stand (2026-11-09)
+
+**D23. The box shape is chosen per rig: 4:3 (default), 1:1 or 16:9.** With the stand raised, the stand's edges show at the sides of the 16:9 frame, so a squarer box is needed to exclude them. `r` in `preview.py` cycles the shape, and it is saved in `configs/camera.json` together with the box. Sizes (stored → network input → after 3 pools → total parameters):
+
+| Shape | Stored | Input | After 3 pools | Parameters |
+|---|---|---|---|---|
+| 4:3 | 160×120 | 128×96 | 64×12×16 | 109,575 |
+| 1:1 | 128×128 | 96×96 | 64×12×12 | 88,071 |
+| 16:9 | 192×108 | 128×72 | 64×9×16 | 88,071 |
+
+Only the linear layer depends on the size (one weight per flattened value). The conv filters are the same for any image size. The shape travels with the data:
+- `sessions.csv` records each session's shape and box;
+- training infers the shape from the stored images and refuses to mix shapes;
+- `model.pt` stores its input size;
+- `live.py` takes its preprocessing sizes from `preprocess.json` and refuses a box shape that differs from the model's.
+
+**D24. Rig 1 is archived, not deleted.** `data/archive/rig1/`, `models/rig1/`, `reports/rig1/` and `configs/rig1/` hold the low-camera data, model (76.7% validation) and figures, as the "before" baseline for the write-up. Rig 2 sessions start again at S01, so `config.yaml`'s split (S01–S04 train, S05 validation, S06 test) still applies.

@@ -66,10 +66,12 @@ def train(cfg, log=print):
     val_set = HandDataset(cfg["split"]["val"])
     train_loader = DataLoader(train_set, batch_size=cfg["train"]["batch"], shuffle=True)
     val_loader = DataLoader(val_set, batch_size=256)
-    log(f"device {device}: {len(train_set)} training images {cfg['split']['train']}, "
+    assert val_set.aspect == train_set.aspect, "training and validation sessions use different box shapes"
+    log(f"device {device}, box {train_set.aspect}, input {train_set.input_wh}: "
+        f"{len(train_set)} training images {cfg['split']['train']}, "
         f"{len(val_set)} validation images {cfg['split']['val']}")
 
-    model = FingerCNN(dropout=cfg["model"]["dropout"]).to(device)
+    model = FingerCNN(train_set.input_wh, dropout=cfg["model"]["dropout"]).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=cfg["train"]["lr"], weight_decay=cfg["train"]["weight_decay"])
     history, best, best_state = [], None, None
     for epoch in range(1, cfg["train"]["epochs"] + 1):

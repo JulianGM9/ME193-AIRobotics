@@ -1,29 +1,49 @@
-"""The one preprocessing pipeline, shared by capture, training, the live demo and the UNO Q (DECISIONS.md D4, D15).
+"""The one preprocessing pipeline, shared by capture, training, the live demo and the UNO Q (DECISIONS.md D4, D15, D23).
 
 numpy + cv2 only (no torch), so this exact file can be copied to the board.
 
-  frame (BGR, 1280x720) -> crop_roi -> to_stored: 192x108 grayscale, what data/raw/ holds
-                                     -> to_input: 128x72 float32, per-image normalized
+  frame (BGR, 1280x720) -> crop_roi -> to_stored: grayscale at the stored size, what data/raw/ holds
+                                     -> to_input: float32 at the input size, per-image normalized
 
-The ROI is [x, y, w, h], always 16:9 like the camera frame, so every crop resizes without distortion.
+The ROI [x, y, w, h] always has the rig's aspect ratio, so every crop resizes without distortion.
+Input sizes are multiples of 8, so the network's three 2x2 poolings halve them cleanly.
 """
 import cv2
 import numpy as np
 
-STORED_W, STORED_H = 192, 108
-INPUT_W, INPUT_H = 128, 72
+ASPECTS = {  # name: (ratio w, ratio h, stored (w, h), network input (w, h))
+    "4:3": (4, 3, (160, 120), (128, 96)),
+    "1:1": (1, 1, (128, 128), (96, 96)),
+    "16:9": (16, 9, (192, 108), (128, 72)),
+}
 MIN_ROI_W = 160
 
 
-def roi_height(w):
-    return round(w * 9 / 16)
+def stored_size(aspect):
+    return ASPECTS[aspect][2]
 
 
-def clamp_roi(roi, frame_w, frame_h):
-    """Keep the 16:9 box [x, y, w, h] inside the frame; h is always recomputed from w."""
+def input_size(aspect):
+    return ASPECTS[aspect][3]
+
+
+def aspect_of_stored(img):
+    """The aspect name for a stored image, from its shape."""
+    h, w = img.shape[:2]
+    return next(a for a, (_, _, size, _) in ASPECTS.items() if size == (w, h))
+
+
+def roi_height(w, aspect):
+    rw, rh = ASPECTS[aspect][:2]
+    return round(w * rh / rw)
+
+
+def clamp_roi(roi, frame_w, frame_h, aspect):
+    """Keep the box [x, y, w, h] inside the frame; h is always recomputed from w and the aspect."""
+    rw, rh = ASPECTS[aspect][:2]
     x, y, w = (int(v) for v in roi[:3])
-    w = max(MIN_ROI_W, min(w, frame_w, frame_h * 16 // 9))
-    h = roi_height(w)
+    w = max(MIN_ROI_W, min(w, frame_w, frame_h * rw // rh))
+    h = roi_height(w, aspect)
     return [max(0, min(x, frame_w - w)), max(0, min(y, frame_h - h)), w, h]
 
 
@@ -32,14 +52,14 @@ def crop_roi(frame, roi):
     return frame[y:y + h, x:x + w]
 
 
-def to_stored(crop):
+def to_stored(crop, size_wh):
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
     # INTER_AREA averages the pixels it merges when shrinking, instead of skipping some, so thin
     # features like the gaps between fingers don't flicker or alias away.
-    return cv2.resize(gray, (STORED_W, STORED_H), interpolation=cv2.INTER_AREA)
+    return cv2.resize(gray, size_wh, interpolation=cv2.INTER_AREA)
 
 
-def to_input(stored):
-    """192x108 uint8 -> 72x128 float32 with mean 0 and std 1 for this image alone (DECISIONS.md D17, D20)."""
-    small = cv2.resize(stored, (INPUT_W, INPUT_H), interpolation=cv2.INTER_AREA).astype(np.float32)
+def to_input(stored, size_wh):
+    """Stored uint8 image -> float32 at the input size, mean 0 and std 1 for this image alone (D17, D20)."""
+    small = cv2.resize(stored, size_wh, interpolation=cv2.INTER_AREA).astype(np.float32)
     return (small - small.mean()) / (small.std() + 1e-6)

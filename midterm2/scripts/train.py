@@ -21,18 +21,18 @@ from handlock.camera import load_rig
 from handlock.config import load_config
 from handlock.data import CLASSES
 from handlock.dataset import HandDataset
-from handlock.model import FingerCNN, layer_table
-from handlock.preprocess import INPUT_H, INPUT_W, STORED_H, STORED_W
+from handlock.model import layer_table
+from handlock.preprocess import input_size, stored_size
 from handlock.train import confusion, pick_device, predict, train
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS, REPORTS, FIGS = ROOT / "models", ROOT / "reports", ROOT / "reports" / "figures"
 
 
-def print_layer_table():
+def print_layer_table(model):
     total = 0
     print(f"{'layer':<12} {'output shape':<16} {'params':>8}")
-    for name, shape, n in layer_table(FingerCNN()):
+    for name, shape, n in layer_table(model):
         total += n
         print(f"{name:<12} {'x'.join(map(str, shape)):<16} {n:>8,}")
     print(f"{'total':<12} {'':<16} {total:>8,}")
@@ -43,11 +43,10 @@ def main():
     assert not set(cfg["split"]["test"]) & set(cfg["split"]["train"] + cfg["split"]["val"]), "test session leaked"
     for d in (MODELS, FIGS):
         d.mkdir(parents=True, exist_ok=True)
-    print_layer_table()
-
     t0 = time.time()
     model, history, best = train(cfg)
     train_s = time.time() - t0
+    print_layer_table(model)
 
     val = HandDataset(cfg["split"]["val"])
     y, pred, probs = predict(model, val, "cpu")
@@ -59,12 +58,15 @@ def main():
     print("confusion (rows = true, columns = predicted):\n" + "\n".join(
         f"{c:>5} " + " ".join(f"{v:4d}" for v in row) for c, row in zip(CLASSES, cm)))
 
-    torch.save({"state_dict": model.state_dict(), "classes": CLASSES, "config": cfg, "best_epoch": best},
-               MODELS / "model.pt")
+    torch.save({"state_dict": model.state_dict(), "classes": CLASSES, "config": cfg, "best_epoch": best,
+                "input_wh": model.input_wh}, MODELS / "model.pt")
     rig = load_rig()
+    if rig["aspect"] != val.aspect:
+        print(f"WARNING: configs/camera.json is {rig['aspect']} but the data is {val.aspect}")
     (MODELS / "preprocess.json").write_text(json.dumps({
-        "classes": CLASSES, "camera_name": rig["name"], "capture_size": [1280, 720], "roi_xywh": rig["roi"],
-        "stored_size_wh": [STORED_W, STORED_H], "input_size_wh": [INPUT_W, INPUT_H],
+        "classes": CLASSES, "camera_name": rig["name"], "capture_size": [1280, 720],
+        "aspect": val.aspect, "roi_xywh": rig["roi"],
+        "stored_size_wh": list(stored_size(val.aspect)), "input_size_wh": list(input_size(val.aspect)),
         "grayscale": "cv2.COLOR_BGR2GRAY", "resize": "cv2.INTER_AREA",
         "normalize": "per image: (x - mean) / (std + 1e-6)"}, indent=2) + "\n")
     (REPORTS / "train_metrics.json").write_text(json.dumps({

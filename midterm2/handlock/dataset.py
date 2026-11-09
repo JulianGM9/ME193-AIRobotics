@@ -1,6 +1,7 @@
 """Images in memory + augmentation (DECISIONS.md D5, D21).
 
-Augmentation runs on the stored 192x108 uint8 image, before to_input(), and only on training images.
+Augmentation runs on the stored uint8 image, before to_input(), and only on training images.
+All sessions in one dataset must share one box shape (D23).
 """
 import cv2
 import numpy as np
@@ -8,11 +9,11 @@ import torch
 from torch.utils.data import Dataset
 
 from handlock.data import CLASSES, class_files
-from handlock.preprocess import to_input
+from handlock.preprocess import aspect_of_stored, input_size, to_input
 
 
 def load_sessions(sessions):
-    """(images uint8 (N, 108, 192), labels int64 (N,), paths) for every image of the given sessions."""
+    """(images uint8 (N, H, W), labels int64 (N,), paths) for every image of the given sessions."""
     images, labels, paths = [], [], []
     for s in sessions:
         for label, cls in enumerate(CLASSES):
@@ -22,11 +23,13 @@ def load_sessions(sessions):
                 paths.append(p)
     if not images:
         raise ValueError(f"No images in sessions {sessions}")
+    if len({im.shape for im in images}) > 1:
+        raise ValueError(f"Sessions {sessions} mix box shapes {sorted({im.shape for im in images})}")
     return np.stack(images), np.array(labels, dtype=np.int64), paths
 
 
 def augment(img, rng, cfg):
-    """One random variation of a 108x192 uint8 image. cfg: the `augment` section of config.yaml."""
+    """One random variation of a stored uint8 image. cfg: the `augment` section of config.yaml."""
     h, w = img.shape
     angle = rng.uniform(-cfg["rotate_deg"], cfg["rotate_deg"])
     scale = 1 + rng.uniform(-cfg["scale"], cfg["scale"])
@@ -50,6 +53,8 @@ def augment(img, rng, cfg):
 class HandDataset(Dataset):
     def __init__(self, sessions, augment_cfg=None, seed=0):
         self.images, self.labels, self.paths = load_sessions(sessions)
+        self.aspect = aspect_of_stored(self.images[0])
+        self.input_wh = input_size(self.aspect)
         self.augment_cfg = augment_cfg  # None = no augmentation (validation / test)
         self.rng = np.random.default_rng(seed)
 
@@ -60,4 +65,4 @@ class HandDataset(Dataset):
         img = self.images[i]
         if self.augment_cfg:
             img = augment(img, self.rng, self.augment_cfg)
-        return torch.from_numpy(to_input(img))[None], self.labels[i]  # (1, 72, 128), class index
+        return torch.from_numpy(to_input(img, self.input_wh))[None], self.labels[i]  # (1, H, W), class index
