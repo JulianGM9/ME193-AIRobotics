@@ -37,7 +37,12 @@ class CameraInfo:
 
 
 def mac_camera_names():
-    """Camera names in the order OpenCV indexes them (AVFoundation discovery order)."""
+    """Camera names in the order OpenCV indexes them.
+
+    OpenCV's AVFoundation backend sorts devices by uniqueID, not by AVFoundation's listing order.
+    Assuming the listing order once picked the FaceTime camera as index 1 after a replug
+    (RESULTS.md, rig 2); the 1080p fingerprint caught it.
+    """
     import AVFoundation as AV
 
     types = [AV.AVCaptureDeviceTypeBuiltInWideAngleCamera, AV.AVCaptureDeviceTypeExternal]
@@ -45,7 +50,8 @@ def mac_camera_names():
         types.append(AV.AVCaptureDeviceTypeContinuityCamera)
     session = AV.AVCaptureDeviceDiscoverySession.discoverySessionWithDeviceTypes_mediaType_position_(
         types, AV.AVMediaTypeVideo, AV.AVCaptureDevicePositionUnspecified)
-    return [str(d.localizedName()) for d in session.devices()]
+    devices = sorted(session.devices(), key=lambda d: str(d.uniqueID()))
+    return [str(d.localizedName()) for d in devices]
 
 
 def probe(index):

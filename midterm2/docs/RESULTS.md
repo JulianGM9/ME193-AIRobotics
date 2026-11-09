@@ -106,3 +106,10 @@ Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`,
 
 - Weakest classes when held out: 4 (30–32% on S03 and S05) and 3 (46% on S05). Single-frame accuracy, before the lock's 8-frame confirmation.
 - This is the generalization estimate for the final model, which additionally trains on all 5 sessions. Details in `reports/crossval.json`.
+
+### Problem: the camera check failed after the webcam was replugged
+- **Symptom:** `capture.py` said "External 1080p webcam not found", even though `list_cameras.py` listed `[1] SK-C201: (1280, 720)`.
+- **First suspect:** Photo Booth was open. Quitting it didn't help.
+- **Cause:** OpenCV numbers macOS cameras by sorted **uniqueID**, while our name lookup used AVFoundation's listing order. After the replug, AVFoundation listed FaceTime first, but OpenCV still had the SK-C201 (uniqueID `0x1144…`, which sorts before `EAB7A68F-…`) at index 0. So the name "SK-C201" was matched to OpenCV index 1, which is really the FaceTime camera, and that capped at 1280×720.
+- **The safety net worked:** the 1080p fingerprint refused the FaceTime camera, so no data was captured from it. That camera was briefly opened during the probe.
+- **Fix:** `mac_camera_names()` now sorts by uniqueID, the same way OpenCV does. Index 0 = SK-C201 at 1920×1080, and FaceTime (index 1) is skipped without being opened.
