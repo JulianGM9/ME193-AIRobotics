@@ -1,7 +1,7 @@
 # Training configuration (DECISIONS.md D5-D7, D21). Override any key from the command line:
 #   ../.venv/bin/python scripts/train.py train.epochs=40 model.dropout=0.5
 split:
-  train: [S01, S02, S03, S04]
+  train: [S01, S02, S03, S04, S07]  # S07: lock spot, varied angles
   val: [S05]
   test: [S06]  # locked: only scripts/evaluate.py --final reads it, once
 preprocess:

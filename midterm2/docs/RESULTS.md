@@ -137,3 +137,20 @@ Cross-validation with wider augmentation (rotation ±40°, shift and scale ±15%
 - The difference is within run-to-run noise. More importantly, S01–S05 contain mostly upright hands, so this test can't reward rotation robustness: **a validation set only measures what it contains.**
 - Next: record S07 with deliberately varied angles, and score ±20° and ±40° final models (both trained on S01–S05) on it.
 - Files: `reports/crossval_rot20.json`, `reports/crossval_rot40.json`.
+
+### S07: lock spot, both hands, "varied angles" (780 images: 120 per class, none 60)
+In practice the tilts are mostly about ±10–15°.
+
+**Fair test of the rotation range:** final-style models (S01–S05, 25 epochs), scored on unseen S07.
+| Augmentation | Seed 0 | Seed 1 |
+|---|---|---|
+| **rotation ±20°, shift/scale ±10%** | **84.9%** | **90.3%** |
+| rotation ±40°, shift/scale ±15% | 70.0% | 73.1% |
+
+- ±20° seed 0 per class: none 100, 0 100, 1 89, 2 100, **3 47** (3 → 2 ×62), **4 66** (4 → 5 ×41), 5 100.
+- ±40° wrecked class 4 (0–2%, nearly all → 5). Strong rotation plus scaling can make a 4's tucked thumb look like a 5's. **Augmentation must not create images that look like another class.** Kept ±20°.
+- The same configuration varies by 5 points between seeds.
+
+### Final model v2: S01–S05 + S07, ±20°, illumination augmentation, 25 epochs
+- 3,052 images, 149 s on MPS.
+- Accuracy on its own training data: 97.5%, with 4 the weakest at 89% (4 → 5 ×29, 4 → 3 ×18).
