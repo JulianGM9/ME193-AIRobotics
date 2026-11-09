@@ -93,3 +93,16 @@ Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`,
 ### Rig 2 final model (`--final`: S01–S05, 25 epochs, illumination augmentation)
 - 2,272 training images, 111 s on MPS.
 - Accuracy on its own (unaugmented) training data: 97.1%, with 4 the weakest (88%: 4 → 3 ×20, 4 → 5 ×19). This only shows that it fits the data. The generalization estimate is the cross-validation below.
+
+### Leave-one-session-out cross-validation with illumination augmentation (30 epochs, `scripts/crossval.py`)
+| Held out | Lighting | No illum. aug. (20 ep) | **With illum. aug.** |
+|---|---|---|---|
+| S01 | room | 84.3% | **90.6%** |
+| S02 | room | 87.3% | **88.4%** |
+| S03 | lamp-side | 66.5% | **79.9%** |
+| S04 | dim | 89.3% | **96.6%** |
+| S05 | mixed | 55.9% | **68.9%** |
+| **mean** | | 76.7% | **84.9%** |
+
+- Weakest classes when held out: 4 (30–32% on S03 and S05) and 3 (46% on S05). Single-frame accuracy, before the lock's 8-frame confirmation.
+- This is the generalization estimate for the final model, which additionally trains on all 5 sessions. Details in `reports/crossval.json`.
