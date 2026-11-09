@@ -62,3 +62,34 @@ Figures: `reports/figures/curves.png`, `confusion_val.png`, `per_class_val.png`,
 ## Rig 2: Raised stand (2026-11-09)
 - Stand raised so more of the hand fits. The stand's edges now show at the sides of the frame, so the box becomes 4:3 (D23).
 - Rig 1 is archived (D24). The baseline to beat is **76.7% validation** (5: 42%, 3: 64%).
+- Rig 2 data (4:3 box, 160×120 stored): 2,788 images. S01 447, S02 441, S03 442, S04 441, S05 501, S06 516 (test). Per class: none 360, 0 383, 1 384, 2 390, 3 492, 4 403, 5 376. The whole hand, including the thumb, is now in frame. The hand enters from the top.
+
+### Rig 2, run 1: same settings as rig 1 (4:3 → 128×96 input, 109,575 parameters)
+- **Validation on S05: 55.9%** (kept epoch 14, training accuracy 86%, final epoch 94%). Per class: none 38%, 0 78%, 1 69%, 2 45%, **3 18%**, 4 84%, 5 69%. Main confusions: none → 0 (37 of 60), 3 → 4 (56 of 84).
+- Figures: `reports/figures/rig2_run1_*.png`.
+
+### Leave-one-session-out cross-validation (20 epochs, no illumination augmentation)
+| Held out | Lighting | Accuracy |
+|---|---|---|
+| S01 | room | 84.3% |
+| S02 | room | 87.3% |
+| S03 | lamp-side | 66.5% |
+| S04 | dim | 89.3% |
+| S05 | mixed | 55.9% |
+
+**Finding:** the network generalizes to familiar lighting (84–89%) but not to unfamiliar *uneven* lighting (56–67%). This is a limitation for the write-up.
+
+### Lighting fixes, tested on the hard folds S03 and S05 (20 epochs each)
+| Config | S03 | S05 | Mean |
+|---|---|---|---|
+| baseline (re-run) | 72.4% | 69.5% | 70.9% |
+| + illumination augmentation | 79.9% | 68.9% | **74.4%** |
+| + CLAHE | 79.0% | 51.5% (none: 0%) | 65.2% |
+| both | 78.3% | 62.7% | 70.5% |
+
+- The baseline re-run differs from the first run by +6 to +14 points, so run-to-run noise is large.
+- Decision: illumination augmentation on, CLAHE off (D25).
+
+### Rig 2 final model (`--final`: S01–S05, 25 epochs, illumination augmentation)
+- 2,272 training images, 111 s on MPS.
+- Accuracy on its own (unaugmented) training data: 97.1%, with 4 the weakest (88%: 4 → 3 ×20, 4 → 5 ×19). This only shows that it fits the data. The generalization estimate is the cross-validation below.

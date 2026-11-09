@@ -58,32 +58,34 @@ def predict(model, dataset, device, batch=256):
 def train(cfg, log=print):
     """Train on cfg.split.train, keep the epoch with the lowest validation loss.
 
-    Returns (model on the CPU, history list of per-epoch dicts, best epoch number).
+    With no validation sessions (the final model, D26) it trains for cfg.train.epochs and keeps the last epoch.
+    Returns (model on the CPU, history list of per-epoch dicts, kept epoch number).
     """
     device = pick_device(cfg["train"]["device"])
     torch.manual_seed(cfg["train"]["seed"])
-    train_set = HandDataset(cfg["split"]["train"], cfg["augment"], seed=cfg["train"]["seed"])
-    val_set = HandDataset(cfg["split"]["val"])
+    clahe = cfg["preprocess"]["clahe"]
+    train_set = HandDataset(cfg["split"]["train"], cfg["augment"], seed=cfg["train"]["seed"], clahe=clahe)
+    val_set = HandDataset(cfg["split"]["val"], clahe=clahe) if cfg["split"]["val"] else None
     train_loader = DataLoader(train_set, batch_size=cfg["train"]["batch"], shuffle=True)
-    val_loader = DataLoader(val_set, batch_size=256)
-    assert val_set.aspect == train_set.aspect, "training and validation sessions use different box shapes"
+    val_loader = DataLoader(val_set, batch_size=256) if val_set else None
+    assert not val_set or val_set.aspect == train_set.aspect, "training and validation use different box shapes"
     log(f"device {device}, box {train_set.aspect}, input {train_set.input_wh}: "
         f"{len(train_set)} training images {cfg['split']['train']}, "
-        f"{len(val_set)} validation images {cfg['split']['val']}")
+        f"{len(val_set) if val_set else 0} validation images {cfg['split']['val']}")
 
     model = FingerCNN(train_set.input_wh, dropout=cfg["model"]["dropout"]).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=cfg["train"]["lr"], weight_decay=cfg["train"]["weight_decay"])
     history, best, best_state = [], None, None
     for epoch in range(1, cfg["train"]["epochs"] + 1):
         train_loss, train_acc = run_epoch(model, train_loader, device, opt)
-        val_loss, val_acc = run_epoch(model, val_loader, device)
+        val_loss, val_acc = run_epoch(model, val_loader, device) if val_loader else (None, None)
         history.append({"epoch": epoch, "train_loss": train_loss, "train_acc": train_acc,
                         "val_loss": val_loss, "val_acc": val_acc})
         mark = ""
-        if best is None or val_loss < history[best - 1]["val_loss"]:
-            best, best_state, mark = epoch, copy.deepcopy(model.state_dict()), "  *best"
-        log(f"epoch {epoch:3d}  train loss {train_loss:.3f} acc {train_acc:6.1%}   "
-            f"val loss {val_loss:.3f} acc {val_acc:6.1%}{mark}")
+        if val_loader is None or best is None or val_loss < history[best - 1]["val_loss"]:
+            best, best_state, mark = epoch, copy.deepcopy(model.state_dict()), "  *best" if val_loader else ""
+        val_text = f"   val loss {val_loss:.3f} acc {val_acc:6.1%}" if val_loader else ""
+        log(f"epoch {epoch:3d}  train loss {train_loss:.3f} acc {train_acc:6.1%}{val_text}{mark}")
     model.load_state_dict(best_state)
     return model.cpu(), history, best
 

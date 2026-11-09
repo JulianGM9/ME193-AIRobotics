@@ -40,6 +40,8 @@ def augment(img, rng, cfg):
     out = cv2.warpAffine(img, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     if rng.random() < cfg["flip"]:
         out = out[:, ::-1]  # right hand <-> left hand (D2)
+    if rng.random() < cfg["illum_p"]:
+        out = out * light_field(h, w, rng, cfg["illum"])
     # Gamma bends the brightness curve. Plain brightness/contrast (a*x + b) would be undone by the
     # per-image normalization in to_input(), so it would teach the network nothing.
     gamma = rng.uniform(*cfg["gamma"])
@@ -50,12 +52,27 @@ def augment(img, rng, cfg):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def light_field(h, w, rng, strength):
+    """A random smooth lighting multiplier around 1: a brightness gradient plus one soft dark or bright blob.
+
+    Uneven light is what per-image normalization can't undo (D25), so the network has to see it in training.
+    """
+    yy, xx = np.mgrid[0:h, 0:w] / max(h, w)
+    gx, gy = rng.uniform(-strength, strength, 2)
+    field = 1 + gx * (xx - xx.mean()) * 2 + gy * (yy - yy.mean()) * 2
+    cy, cx = rng.uniform(0, h / max(h, w)), rng.uniform(0, w / max(h, w))
+    sigma = rng.uniform(0.15, 0.4)
+    field += rng.uniform(-strength, strength) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma ** 2))
+    return np.clip(field, 0.3, 1.7)
+
+
 class HandDataset(Dataset):
-    def __init__(self, sessions, augment_cfg=None, seed=0):
+    def __init__(self, sessions, augment_cfg=None, seed=0, clahe=False):
         self.images, self.labels, self.paths = load_sessions(sessions)
         self.aspect = aspect_of_stored(self.images[0])
         self.input_wh = input_size(self.aspect)
         self.augment_cfg = augment_cfg  # None = no augmentation (validation / test)
+        self.clahe = clahe
         self.rng = np.random.default_rng(seed)
 
     def __len__(self):
@@ -65,4 +82,4 @@ class HandDataset(Dataset):
         img = self.images[i]
         if self.augment_cfg:
             img = augment(img, self.rng, self.augment_cfg)
-        return torch.from_numpy(to_input(img, self.input_wh))[None], self.labels[i]  # (1, H, W), class index
+        return torch.from_numpy(to_input(img, self.input_wh, self.clahe))[None], self.labels[i]  # (1, H, W), class

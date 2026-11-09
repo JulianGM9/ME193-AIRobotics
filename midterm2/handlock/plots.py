@@ -11,11 +11,13 @@ from handlock.dataset import augment
 def curves(history, best, path):
     ep = [h["epoch"] for h in history]
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4))
+    has_val = history[0]["val_loss"] is not None
     a1.plot(ep, [h["train_loss"] for h in history], label="train (augmented)")
-    a1.plot(ep, [h["val_loss"] for h in history], label="validation")
-    a1.set(title="Cross-entropy loss", xlabel="epoch")
     a2.plot(ep, [100 * h["train_acc"] for h in history], label="train (augmented)")
-    a2.plot(ep, [100 * h["val_acc"] for h in history], label="validation")
+    if has_val:
+        a1.plot(ep, [h["val_loss"] for h in history], label="validation")
+        a2.plot(ep, [100 * h["val_acc"] for h in history], label="validation")
+    a1.set(title="Cross-entropy loss", xlabel="epoch")
     a2.set(title="Accuracy (%)", xlabel="epoch", ylim=(0, 101))
     for a in (a1, a2):
         a.axvline(best, color="gray", ls=":", label=f"kept: epoch {best}")

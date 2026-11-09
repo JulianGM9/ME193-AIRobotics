@@ -1,0 +1,42 @@
+{
+  "classes": [
+    "none",
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+  ],
+  "camera_name": "SK-C201",
+  "capture_size": [
+    1280,
+    720
+  ],
+  "aspect": "4:3",
+  "roi_xywh": [
+    160,
+    0,
+    960,
+    720
+  ],
+  "stored_size_wh": [
+    160,
+    120
+  ],
+  "input_size_wh": [
+    128,
+    96
+  ],
+  "grayscale": "cv2.COLOR_BGR2GRAY",
+  "resize": "cv2.INTER_AREA",
+  "clahe": false,
+  "clahe_params": {
+    "clipLimit": 2.0,
+    "tileGridSize": [
+      4,
+      4
+    ]
+  },
+  "normalize": "per image: (x - mean) / (std + 1e-6)"
+}

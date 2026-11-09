@@ -6,7 +6,7 @@ from handlock.model import FingerCNN, layer_table
 from handlock.preprocess import to_input
 from handlock.train import confusion
 
-AUG = {"rotate_deg": 20, "shift": 0.1, "scale": 0.1, "flip": 0.5, "gamma": [0.7, 1.4], "blur_p": 0.2, "noise": 3.0}
+AUG = {"rotate_deg": 20, "shift": 0.1, "scale": 0.1, "flip": 0.5, "gamma": [0.7, 1.4], "blur_p": 0.2, "noise": 3.0, "illum_p": 1.0, "illum": 0.4}
 
 
 def test_shapes_and_parameter_count():

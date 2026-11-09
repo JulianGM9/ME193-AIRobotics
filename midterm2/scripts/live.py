@@ -70,7 +70,7 @@ def main():
             print("Frame grab failed - was the webcam unplugged?")
             break
         stored = to_stored(crop_roi(frame, rig["roi"]), stored_wh)
-        x = torch.from_numpy(to_input(stored, input_wh))[None, None]  # (1, 1, H, W)
+        x = torch.from_numpy(to_input(stored, input_wh, prep.get("clahe", False)))[None, None]  # (1, 1, H, W)
         t0 = time.perf_counter()
         with torch.no_grad():
             probs = F.softmax(model(x), dim=1)[0].numpy()

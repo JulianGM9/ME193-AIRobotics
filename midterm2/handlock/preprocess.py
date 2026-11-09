@@ -59,7 +59,16 @@ def to_stored(crop, size_wh):
     return cv2.resize(gray, size_wh, interpolation=cv2.INTER_AREA)
 
 
-def to_input(stored, size_wh):
-    """Stored uint8 image -> float32 at the input size, mean 0 and std 1 for this image alone (D17, D20)."""
+_CLAHE = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
+
+
+def to_input(stored, size_wh, clahe=False):
+    """Stored uint8 image -> float32 at the input size, mean 0 and std 1 for this image alone (D17, D20).
+
+    clahe=True first evens out contrast tile by tile (4x4 tiles), so shadowed and brightly lit
+    regions look alike (D25).
+    """
+    if clahe:
+        stored = _CLAHE.apply(stored)
     small = cv2.resize(stored, size_wh, interpolation=cv2.INTER_AREA).astype(np.float32)
     return (small - small.mean()) / (small.std() + 1e-6)

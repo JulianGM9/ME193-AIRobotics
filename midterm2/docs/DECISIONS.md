@@ -113,3 +113,11 @@ Only the linear layer depends on the size (one weight per flattened value). The 
 - `live.py` takes its preprocessing sizes from `preprocess.json` and refuses a box shape that differs from the model's.
 
 **D24. Rig 1 is archived, not deleted.** `data/archive/rig1/`, `models/rig1/`, `reports/rig1/` and `configs/rig1/` hold the low-camera data, model (76.7% validation) and figures, as the "before" baseline for the write-up. Rig 2 sessions start again at S01, so `config.yaml`'s split (S01–S04 train, S05 validation, S06 test) still applies.
+
+**D25. Illumination augmentation on (p = 0.7, ±40%), CLAHE off.** Cross-validation showed the network fails mainly under lighting it hasn't seen: held-out lamp-side S03 and mixed S05 scored 55–72%, while room/dim sessions scored 84–89%. Per-image normalization fixes overall brightness, but not *uneven* light. Two fixes were tested on the S03 and S05 folds:
+- **Random smooth light fields** (gradient plus a soft blob): 70.9% → 74.4% mean. Kept.
+- **CLAHE** (local contrast equalization, OpenCV): 65.2%, with S05 `none` dropping to 0%. Stretching contrast tile by tile amplifies noise and faint shadows on blank paper until it looks like skin. Rejected. The switch stays in `config.yaml` (`preprocess.clahe`) and in `preprocess.json`.
+
+**Caution:** identical configurations varied by ±7–14% between runs (S05 baseline: 55.9% vs 69.5%), because of random augmentation, batch order and starting weights. A single run is not a precise measurement, and only differences larger than this are trusted.
+
+**D26. The final model trains on S01–S05 for a fixed 25 epochs (`scripts/train.py --final`).** Validation's job was choosing settings. After that, the deployed model benefits most from seeing every lighting condition, especially S05's. With no validation set to pick an epoch, it uses a fixed count: cross-validation's best epochs were 14–20, and augmentation makes overshooting cheap. Its generalization estimate is the leave-one-session-out cross-validation (`scripts/crossval.py`). S06 remains the one-time final test.

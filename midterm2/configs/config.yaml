@@ -4,10 +4,13 @@ split:
   train: [S01, S02, S03, S04]
   val: [S05]
   test: [S06]  # locked: only scripts/evaluate.py --final reads it, once
+preprocess:
+  clahe: false  # local contrast equalization before normalizing (D25)
 model:
   dropout: 0.3
 train:
   epochs: 30
+  final_epochs: 25  # --final: no validation to pick an epoch; cross-validation's best epochs were 14-20
   batch: 64
   lr: 0.001
   weight_decay: 0.0001
@@ -21,3 +24,5 @@ augment:
   gamma: [0.7, 1.4]
   blur_p: 0.2
   noise: 3.0    # std of added pixel noise, in gray levels
+  illum_p: 0.7  # probability of a random uneven light field (D25)
+  illum: 0.4    # its strength: up to +-40% brightness change
