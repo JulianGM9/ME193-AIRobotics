@@ -83,3 +83,15 @@ Once a camera is confirmed, its name is saved in `configs/camera.json`, and ever
 **D18. Capture by toggling, not by holding a key.** OpenCV gives no key-release events, and the OS key repeat pauses before it starts, so holding a key would save in uneven bursts. Press a class key to start, Space to stop, with an automatic stop at 60. Saves 5 images/s, because at 30 fps neighbouring frames are near-identical, so faster saving adds files without new information. `u` undoes the last burst, because a mislabeled burst is the most harmful kind of data error.
 
 **D19. Per-session targets: 60 images per class, 80 for `3`.** Over 6 sessions that's about 360 per class (about 480 for 3), with about 240 per class in the 4 training sessions. One session is about 90 s of recording.
+
+## Phase 3: Model and training (2026-11-09)
+
+**D20. Plain per-image normalization, with no contrast floor.** Measured per-image contrast (std at 128×72): none ≈ 15, 0 ≈ 29, 1 ≈ 26, 2 ≈ 31, 3 ≈ 35, 4 ≈ 38, 5 ≈ 40. Contrast rises with the finger count, so it is a shortcut cue. Lighting also changes contrast, so the shortcut would break under new light. Normalization removes the cue and forces the network to learn shapes.
+
+**D21. Augmentation runs on the stored uint8 image, training set only.**
+- Rotation ±20°, shift ±10%, scale ±10%, with `BORDER_REPLICATE` so fingers at the bottom edge continue naturally.
+- Horizontal flip p = 0.5 (D2).
+- Gamma 0.7–1.4, not brightness/contrast: a·x + b is cancelled exactly by per-image normalization (checked by a unit test).
+- Gaussian blur p = 0.2 and pixel noise σ = 3.
+
+**D22. Keep the epoch with the lowest validation loss.** Loss is smoother than accuracy on a 468-image validation set. The final epoch isn't automatically the best, because validation performance bounces around.

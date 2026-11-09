@@ -1,0 +1,23 @@
+# Training configuration (DECISIONS.md D5-D7, D21). Override any key from the command line:
+#   ../.venv/bin/python scripts/train.py train.epochs=40 model.dropout=0.5
+split:
+  train: [S01, S02, S03, S04]
+  val: [S05]
+  test: [S06]  # locked: only scripts/evaluate.py --final reads it, once
+model:
+  dropout: 0.3
+train:
+  epochs: 30
+  batch: 64
+  lr: 0.001
+  weight_decay: 0.0001
+  seed: 0
+  device: auto  # mps if available, else cpu
+augment:
+  rotate_deg: 20
+  shift: 0.10   # fraction of width / height
+  scale: 0.10
+  flip: 0.5     # probability of a left-right mirror
+  gamma: [0.7, 1.4]
+  blur_p: 0.2
+  noise: 3.0    # std of added pixel noise, in gray levels

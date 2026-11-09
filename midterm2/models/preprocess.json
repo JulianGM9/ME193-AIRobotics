@@ -1,0 +1,33 @@
+{
+  "classes": [
+    "none",
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5"
+  ],
+  "camera_name": "SK-C201",
+  "capture_size": [
+    1280,
+    720
+  ],
+  "roi_xywh": [
+    0,
+    0,
+    1280,
+    720
+  ],
+  "stored_size_wh": [
+    192,
+    108
+  ],
+  "input_size_wh": [
+    128,
+    72
+  ],
+  "grayscale": "cv2.COLOR_BGR2GRAY",
+  "resize": "cv2.INTER_AREA",
+  "normalize": "per image: (x - mean) / (std + 1e-6)"
+}

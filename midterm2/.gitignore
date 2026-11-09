@@ -1,0 +1,2 @@
+# The repo root ignores *.pt; the trained model (~350 KB) is a deliverable here.
+!models/*.pt

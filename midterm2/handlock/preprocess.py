@@ -3,13 +3,15 @@
 numpy + cv2 only (no torch), so this exact file can be copied to the board.
 
   frame (BGR, 1280x720) -> crop_roi -> to_stored: 192x108 grayscale, what data/raw/ holds
-                                     -> to_input: 128x72 float32, per-image normalized   (Phase 3)
+                                     -> to_input: 128x72 float32, per-image normalized
 
 The ROI is [x, y, w, h], always 16:9 like the camera frame, so every crop resizes without distortion.
 """
 import cv2
+import numpy as np
 
 STORED_W, STORED_H = 192, 108
+INPUT_W, INPUT_H = 128, 72
 MIN_ROI_W = 160
 
 
@@ -35,3 +37,9 @@ def to_stored(crop):
     # INTER_AREA averages the pixels it merges when shrinking, instead of skipping some, so thin
     # features like the gaps between fingers don't flicker or alias away.
     return cv2.resize(gray, (STORED_W, STORED_H), interpolation=cv2.INTER_AREA)
+
+
+def to_input(stored):
+    """192x108 uint8 -> 72x128 float32 with mean 0 and std 1 for this image alone (DECISIONS.md D17, D20)."""
+    small = cv2.resize(stored, (INPUT_W, INPUT_H), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return (small - small.mean()) / (small.std() + 1e-6)
