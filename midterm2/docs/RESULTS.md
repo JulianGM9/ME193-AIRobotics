@@ -207,3 +207,26 @@ Model v2, `scripts/evaluate.py --final`: **92.2%** on 516 images never used for 
 - The hand-written NumPy network is 4× slower than onnxruntime on the board, which uses optimized ARM kernels. It stays as a fallback only.
 - Board first start: about 1 minute to compile the sketch and install onnxruntime (20 MB) and numpy. Later starts reuse the cached environment.
 - Pending, once the webcam is on the board's hub: live fps, camera grab time, startup time to the first prediction (`data/perf.jsonl`), and a field-of-view check (`data/first_frame.jpg` vs the Mac).
+
+### Live on the UNO Q (2026-11-11, battery through the USB-C hub, fingerlock as the default app)
+**Board setup lessons:**
+- **Hub orientation:** the board must be on the hub's **upstream** connection and the supply on its PD input. Reversed, the computer or charger becomes the USB host: the Mac saw the webcam, and the board stayed in device mode with no camera.
+- **Power:** the hub's supply needs about 5 V / 3 A. A weak battery gave a green power LED but no boot.
+- **Webcam device number:** it came up as `/dev/video2` on one boot and `/dev/video0` on another. The app finds it by its 1080p capability, not by index.
+- **Camera view:** the board's first frame, cropped, matches the Mac training view (`data/first_frame.jpg`).
+
+**Live performance** (`logs/board_perf.jsonl`, 30 windows of 10 s):
+
+| | Mac (webcam, `lock_app.py`) | UNO Q (`board/fingerlock`) |
+|---|---|---|
+| Frame rate | ~30 fps | **14.9 fps** median (13.2–15.0) |
+| Waiting for a camera frame | — | 54 ms median (MJPG 1280×720 capture and decode; the bottleneck) |
+| Preprocessing + network per frame | ~0.6 ms | 13 ms median (p95 up to 56 ms) |
+| Time to confirm a digit (8 frames) | ~0.27 s | ~0.55 s |
+| Startup | ~2 s to the camera window | 3.9–4.8 s app start → first prediction; ~1 min from power-on |
+
+**Attempts** (`logs/board_attempts.jsonl`, git-ignored):
+- **Correct code:** 3 of 3 unlocked, in 12–14 s each.
+- **Wrong codes:** 3 of 3 rejected, including one containing a correctly read 3.
+- **Timeouts:** 2 attempts timed out with only empty paper seen.
+- **Every confirmed digit** matched the hand shown, at a mean confidence of 0.976. Median time per digit, including clearing the paper: 3.7 s.
