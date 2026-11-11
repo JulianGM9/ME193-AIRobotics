@@ -8,8 +8,9 @@ with the time in seconds, the network's top class and its softmax probability, a
 The lock drives a Hardware object (hardware.py), which is on-screen on the Mac and the real board on the UNO Q.
 Because time is passed in, tests can replay a whole attempt in microseconds.
 
-  IDLE --button--> CLEAR(k) --"none" held--> READ(k) --digit held--> k < 3: CLEAR(k+1)
-                                                                    k = 3: CHECK -> UNLOCKED or FAIL
+  IDLE --button--> CLEAR(k) --"none" held--> READ(k) --digit held--> k < n: CLEAR(k+1)
+                                                                    k = n: CHECK -> UNLOCKED or FAIL
+  (n = the code's length, 3-8 digits, D37)
   UNLOCKED --button or unlock_seconds--> IDLE (servo closes)
   FAIL --fail_seconds--> IDLE, or LOCKOUT after max_fails wrong codes in a row (each lockout twice as long)
   During CLEAR/READ: a held fist (0), the button, or a timeout cancels the attempt -> IDLE
@@ -21,18 +22,19 @@ from handlock import matrix
 
 IDLE, CLEAR, READ, UNLOCKED, FAIL, LOCKOUT = "IDLE", "CLEAR", "READ", "UNLOCKED", "FAIL", "LOCKOUT"
 CODE_DIGITS = ("1", "2", "3", "4", "5")
+MIN_LEN, MAX_LEN = 3, 8
 CANCEL = "0"  # a held fist cancels the attempt
 EMPTY = "none"
 
 
 @dataclass
 class LockConfig:
-    code: tuple            # three of "1"-"5", e.g. ("5", "2", "5")
+    code: tuple            # 3-8 of "1"-"5", e.g. ("5", "2", "5")
     hold_frames: int = 8   # a digit is confirmed after this many consecutive confident frames of the same class
     clear_frames: int = 5  # "none" frames needed between digits
     threshold: float = 0.85
     digit_timeout: float = 10.0
-    total_timeout: float = 30.0
+    total_timeout: float = None  # None: digit_timeout x code length
     unlock_seconds: float = 15.0
     fail_seconds: float = 2.0
     max_fails: int = 3
@@ -42,10 +44,13 @@ class LockConfig:
     def from_dict(cls, d):
         d = dict(d)
         code = tuple(str(c) for c in (d.pop("code") or ()))
-        if len(code) != 3 or any(c not in CODE_DIGITS for c in code):
-            raise ValueError(f"lock code must be three digits from 1-5, got {code}")
+        if not MIN_LEN <= len(code) <= MAX_LEN or any(c not in CODE_DIGITS for c in code):
+            raise ValueError(f"lock code must be {MIN_LEN}-{MAX_LEN} digits from 1-5, got {code}")
         known = cls.__dataclass_fields__
-        return cls(code=code, **{k: v for k, v in d.items() if k in known})
+        cfg = cls(code=code, **{k: v for k, v in d.items() if k in known})
+        if cfg.total_timeout is None:
+            cfg.total_timeout = cfg.digit_timeout * len(code)
+        return cfg
 
 
 class Hold:
@@ -82,7 +87,7 @@ class Attempt:
 class Lock:
     """events(dict) is called at each moment something happens, for listeners such as the MIDI player (D36):
          {"type": "start"}                         the button started an attempt
-         {"type": "digit", "digit": "5", "k": 1}   digit k (1-3) confirmed
+         {"type": "digit", "digit": "5", "k": 1}   digit k (1 to the code's length) confirmed
          {"type": "end", "result": "unlocked"}     also wrong_code, timeout, cancelled_fist, cancelled_button
          {"type": "lockout", "seconds": 30}
     """
@@ -128,7 +133,7 @@ class Lock:
         """30 s, then 60 s, 120 s, ... until the right code is entered."""
         return self.cfg.lockout_seconds * 2 ** self.lockouts
 
-    # ---- reading the three digits --------------------------------------------------------------------------
+    # ---- reading the digits --------------------------------------------------------------------------------
     def _reading(self, now, label, conf, button):
         a, cfg = self.attempt, self.cfg
         if button:
@@ -154,7 +159,7 @@ class Lock:
                 a.seen = Counter()
                 a.digit_start = now
                 self.events({"type": "digit", "digit": h.label, "k": len(a.digits)})
-                if len(a.digits) == 3:
+                if len(a.digits) == len(cfg.code):
                     return self._check(now)
                 self._go(CLEAR)
 
@@ -165,8 +170,9 @@ class Lock:
             self.hw.servo(True)
             self._end(now, "unlocked", UNLOCKED, self.cfg.unlock_seconds)
         else:
-            # Always read all three digits before saying no, and never say which digit was wrong:
-            # otherwise someone could find the code one digit at a time (5 + 5 + 5 tries instead of 125).
+            # Always read every digit before saying no, and never say which digit was wrong:
+            # otherwise someone could find the code one digit at a time (5 + 5 + 5 tries instead of 125;
+            # for 8 digits, 40 instead of 390,625).
             self.fails += 1
             self._end(now, "wrong_code", FAIL, self.cfg.fail_seconds)
 
@@ -198,15 +204,16 @@ class Lock:
         if self.state == LOCKOUT:
             return matrix.text(str(min(999, int(self.until - now) + 1)))
         # Entering the code: the digits entered so far stay in their slots; the current slot shows "-" while
-        # waiting for empty paper, then the digit the network currently sees ("?" if it isn't sure) (D35)
-        entered, h = [d["digit"] for d in self.attempt.digits], self.hold
+        # waiting for empty paper, then the digit the network currently sees ("?" if it isn't sure) (D35).
+        # Only 3 slots fit, so longer codes show the last two entered + the current one (D37).
+        entered, h, n = [d["digit"] for d in self.attempt.digits], self.hold, len(self.cfg.code)
         done = len(entered)
         if self.state == CLEAR:
-            return matrix.with_bars(matrix.slots(entered + ["-"]),
-                                    h.frames / self.cfg.clear_frames if h.label == EMPTY else 0, done, done)
+            return matrix.with_bars(matrix.slots((entered + ["-"])[-3:]),
+                                    h.frames / self.cfg.clear_frames if h.label == EMPTY else 0, done, done, n)
         seen = h.label if h.label in CODE_DIGITS + (CANCEL,) else "?"
-        return matrix.with_bars(matrix.slots(entered + [seen]), h.frames / self.cfg.hold_frames if seen != "?" else 0,
-                                done, done)
+        return matrix.with_bars(matrix.slots((entered + [seen])[-3:]),
+                                h.frames / self.cfg.hold_frames if seen != "?" else 0, done, done, n)
 
     def status(self, now=0.0):
         """One line of text describing the state, for the screen and the board's console."""
@@ -220,8 +227,8 @@ class Lock:
             return f"LOCKED OUT - {self.until - now:.0f} s"
         k = len(self.attempt.digits) + 1
         if self.state == CLEAR:
-            return f"digit {k}/3: remove your hand"
-        return f"digit {k}/3: show fingers and hold still ({self.hold.frames}/{self.cfg.hold_frames})"
+            return f"digit {k}/{len(self.cfg.code)}: remove your hand"
+        return f"digit {k}/{len(self.cfg.code)}: show fingers and hold still ({self.hold.frames}/{self.cfg.hold_frames})"
 
     def _show(self, now=0.0):
         f = self.frame(now)

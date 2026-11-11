@@ -5,7 +5,7 @@ A frame is a uint8 array of shape (8, 13): 8 rows, 13 columns, 1 = LED on.
 
 Layout:   rows 0-5  icon, or while entering the code: one 3x5 digit per code position (slots(), D35)
           row  6    hold bar: fills as a prediction is held (how close a digit is to being confirmed)
-          row  7    three progress pips, one per code digit: ### entered, #.# in progress, off = not reached
+          row  7    progress pips, one per code digit: ### entered, #.# in progress (3-digit codes; D37 for longer)
 """
 import numpy as np
 
@@ -73,10 +73,19 @@ def slots(chars):
     return f
 
 
-def with_bars(f, hold=0.0, done=0, current=None):
-    """Add the hold bar (0-1) and the progress pips: `done` digits entered, pip `current` in progress."""
+def with_bars(f, hold=0.0, done=0, current=None, n=3):
+    """Add the hold bar (0-1) and the progress pips: `done` of `n` digits entered, pip `current` in progress.
+
+    n = 3: three 3-LED pips under the slots. Longer codes: one LED per digit, centered, lit once entered
+    (with a gap between LEDs when they fit: up to 7 digits).
+    """
     f = f.copy()
     f[6, :int(hold * COLS)] = 1  # full only when confirmed
+    if n != 3:
+        step = 2 if 2 * n - 1 <= COLS else 1
+        left = (COLS - (step * (n - 1) + 1)) // 2
+        f[7, [left + step * k for k in range(done)]] = 1
+        return f
     for k in range(3):
         cols = slice(1 + 4 * k, 4 + 4 * k)  # pips at columns 1-3, 5-7, 9-11
         if k < done:

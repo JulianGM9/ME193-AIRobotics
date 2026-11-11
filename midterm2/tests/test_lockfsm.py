@@ -133,6 +133,33 @@ def test_matrix_frames():
 
 
 def test_bad_codes_rejected():
-    for code in ([1, 2], [0, 1, 2], [1, 2, 6], None):
+    for code in ([1, 2], [0, 1, 2], [1, 2, 6], [1] * 9, None):
+        with pytest.raises(ValueError):
+            LockConfig.from_dict({"code": code})
+
+
+def test_eight_digit_code():
+    code = [5, 2, 1, 5, 2, 2, 1, 5]
+    r = Run(code=code)
+    assert r.lock.cfg.total_timeout == 80  # default: 10 s per digit
+    r.enter(code[:5])
+    rows = matrix.to_rows(r.hw.frame)
+    assert rows[:5] == matrix.to_rows(matrix.slots(["5", "2", "-"]))[:5]  # last two entered, then the current slot
+    assert rows[7] == "..#####......"  # 5 of 8 entered: one LED per digit (8 with gaps would need 15 columns)
+    for d in code[5:]:
+        r.frames("none", 5)
+        r.frames(str(d), 8)
+    assert r.lock.state == UNLOCKED and r.records[-1]["entered"] == "52152215"
+
+
+def test_eight_digit_wrong_code_reads_everything():
+    r = Run(code=[5, 2, 1, 5, 2, 2, 1, 5])
+    r.enter([5, 2, 1, 5, 2, 2, 1, 1])
+    assert r.lock.state == FAIL and len(r.records[-1]["digits"]) == 8
+
+
+def test_code_length_limits():
+    LockConfig.from_dict({"code": [1] * 8})
+    for code in ([1] * 9, [1, 2]):
         with pytest.raises(ValueError):
             LockConfig.from_dict({"code": code})

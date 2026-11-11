@@ -2,12 +2,12 @@
 #   cp configs/lock.example.yaml configs/lock.yaml
 # lock.yaml is git-ignored, so the real code never reaches GitHub.
 # scripts/choose_code.py shows which digits the network reads most reliably.
-code: null              # three digits from 1-5, e.g. [5, 2, 5]; repeats are fine
+code: null              # 3-8 digits from 1-5, e.g. [5, 2, 5]; repeats are fine
 hold_frames: 8          # consecutive confident frames to confirm a digit (about 0.27 s at 30 fps)
 clear_frames: 5         # empty-paper frames needed between digits
 threshold: 0.85         # softmax probability a frame needs to count
 digit_timeout: 10       # seconds allowed per digit
-total_timeout: 30       # seconds allowed for the whole code
+total_timeout: null     # seconds allowed for the whole code; null = digit_timeout x code length
 unlock_seconds: 15      # stays open this long unless the button relocks it
 fail_seconds: 2         # how long the X shows after a wrong code
 max_fails: 3            # wrong codes in a row before a lockout

@@ -210,3 +210,14 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
   - It needs no public MQTT broker: no third party, and no extra delay.
 - **Measured round trip:** about 102 ms median (90th percentile 107 ms, minimum 10 ms). The board's Wi-Fi power saving is on, and the radio wakes once per beacon interval (102.4 ms), so a message waits up to one interval. The delay is steady enough for melodies. Turning power saving off needs root (`iw dev wlan0 set power_save off`).
 - **Security note:** playing each digit aloud broadcasts the code to anyone listening. It's an audio side channel, like watching the hand or the matrix.
+
+**D37. Codes can be 3–8 digits** (user request, so the code can be the song's 8 notes).
+- **Lock:** `lockfsm` reads `len(code)` digits before the verdict.
+- **Total timeout:** defaults to `digit_timeout × length` (`total_timeout: null`): 30 s for 3 digits, 80 s for 8.
+- **Matrix:**
+  - The three 3×5 slots show the last two entered digits plus the current one, scrolling left as the code goes on.
+  - The bottom row becomes one LED per digit, lit once entered: with a gap between LEDs up to 7 digits, side by side for 8 (8 with gaps would need 15 columns).
+  - 3-digit codes keep the 3-LED pips.
+- **Trade-offs:**
+  - **Security:** 5⁸ = 390,625 codes instead of 125.
+  - **Reliability:** every digit is another chance to be misread. At about 3.7 s per digit (live median), an 8-digit code takes about 30 s to enter.
