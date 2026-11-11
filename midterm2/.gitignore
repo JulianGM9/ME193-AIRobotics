@@ -1,2 +1,5 @@
 # The repo root ignores *.pt; the trained model (~350 KB) is a deliverable here.
 !models/*.pt
+# The real unlock code, and attempt logs (an unlock attempt's log contains the code).
+configs/lock.yaml
+logs/

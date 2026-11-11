@@ -123,3 +123,38 @@ Only the linear layer depends on the size (one weight per flattened value). The 
 **D26. The final model trains on S01–S05 for a fixed 25 epochs (`scripts/train.py --final`).** Validation's job was choosing settings. After that, the deployed model benefits most from seeing every lighting condition, especially S05's. With no validation set to pick an epoch, it uses a fixed count: cross-validation's best epochs were 14–20, and augmentation makes overshooting cheap. Its generalization estimate is the leave-one-session-out cross-validation (`scripts/crossval.py`). S06 remains the one-time final test.
 
 **D27. Rotation augmentation stays at ±20° (shift/scale ±10%).** ±40° looked equal in cross-validation, which can't reward it, but on the unseen lock-spot session S07 it lost 15–17 points and destroyed class 4. S07 joins the training sessions (`config.yaml`), because it is recorded where the lock will be used.
+
+## Phase 5: The lock on the computer (2026-11-11)
+
+**D28. The code is chosen from held-out per-class accuracy, and kept out of git.** `scripts/choose_code.py` pools the five cross-validation folds (every image scored by a model that never saw its session). It shows each digit's accuracy, what it is misread as, and its *stand-ins*: other gestures read as that digit. Each matters differently:
+- Low accuracy for a digit means **false rejects**: you fail to open your own lock.
+- Many stand-ins mean **false accepts**: someone showing a 4 might pass a 5.
+
+1, 2 and 5 are the reliable digits; 3 and 4 are the weak ones (RESULTS.md). There's a trade-off: restricting the code to three digits shrinks the code space from 5³ = 125 to 3³ = 27, which the lockout (D31) has to make up for.
+
+The real code lives in `configs/lock.yaml`, which is git-ignored, as is `logs/`, because a successful attempt's log contains the code. `configs/lock.example.yaml` is committed. Hashing the code would be pointless: with only 125 possible codes, anyone could try them all against the hash instantly.
+
+**D29. LED-matrix pictures are numpy arrays (`handlock/matrix.py`), 13×8.**
+- Rows 0–5 show an icon or a digit.
+- Row 6 is a hold bar, filling as the current prediction is held.
+- Row 7 has three pips for code progress.
+
+The Mac simulation draws exactly these arrays. In Phase 6, the Linux side sends the same arrays over the Bridge to the sketch, so the board shows the same thing.
+
+**D30. The state machine is pure logic with time passed in, and talks to a `Hardware` interface (`show`, `servo`, `button`).**
+- `lockfsm.py` imports no camera, torch or OpenCV, so it runs unchanged on the UNO Q.
+- Because `step(now, label, confidence, button)` receives the time as an argument, the tests replay whole attempts, including 30 s timeouts and 60 s lockouts, in about a second (`tests/test_lockfsm.py`, 10 tests).
+- `SimHardware` draws the matrix and an MG995 gauge that turns at the servo's real speed, about 300°/s. `BoardHardware` follows in Phase 6.
+
+**D31. Lock policy:**
+- **Button:** starts an attempt; cancels an attempt in progress; relocks early when open.
+- **Before each digit,** the empty paper must be seen for 5 confident frames. So one hand held still can't count twice, and the moment of changing fingers is never read.
+- **A digit** is confirmed by the same class on top for 8 consecutive frames, each at ≥ 0.85 (D8). One shaky frame restarts the count.
+- **A held fist (0) cancels.** 0 is the most reliable class (99%) and can never be part of a code.
+- **All three digits are always read before the verdict,** and the lock never says which digit was wrong. Otherwise someone could find the code one digit at a time: at most 5 + 5 + 5 tries instead of 125.
+- **Timeouts:** 10 s per digit and 30 s total. A timeout or cancel doesn't count as a wrong code, since it reveals nothing.
+- **Lockout:** 3 wrong codes in a row trigger a 30 s lockout. Each further lockout doubles (60 s, 120 s, …) until the right code is entered. Brute-forcing 125 codes would take hours instead of minutes.
+- **Unlocked:** the servo opens for 15 s, or until the button is pressed.
+- **Logging:** every attempt is appended to `logs/attempts.jsonl`, with each digit's mean/min confidence, time taken and the classes seen while reading it.
+- All timings are in `lock.yaml`.
+- **Known gap:** restarting the app clears the lockout counter. On the board, the app runs permanently and has no keyboard.

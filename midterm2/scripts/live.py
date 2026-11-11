@@ -7,7 +7,6 @@ Keys (click the window first):  s  save a snapshot to reports/live_snapshots/   
 
 Inference runs on the CPU: for one small image at a time, copying it to the M1 GPU costs more than it saves.
 """
-import json
 import sys
 import time
 from pathlib import Path
@@ -20,22 +19,13 @@ import torch.nn.functional as F
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from handlock.camera import find_external, load_rig, open_capture
-from handlock.model import FingerCNN
+from handlock.infer import check_rig, load_model
 from handlock.preprocess import crop_roi, to_input, to_stored
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = ROOT / "reports" / "live_snapshots"
 CONFIDENT = 0.85  # the planned lock threshold (PLAN.md, lock state machine)
 GREEN, ORANGE, WHITE, GRAY = (0, 200, 0), (0, 165, 255), (255, 255, 255), (90, 90, 90)
-
-
-def load_model():
-    ck = torch.load(ROOT / "models" / "model.pt", weights_only=False)
-    model = FingerCNN(ck["input_wh"], dropout=ck["config"]["model"]["dropout"])
-    model.load_state_dict(ck["state_dict"])
-    model.eval()
-    prep = json.loads((ROOT / "models" / "preprocess.json").read_text())
-    return model, ck["classes"], prep
 
 
 def draw_bars(view, probs, classes, top):
@@ -52,11 +42,7 @@ def draw_bars(view, probs, classes, top):
 def main():
     model, classes, prep = load_model()
     rig = load_rig()
-    if [rig["name"], rig["aspect"], rig["roi"]] != [prep["camera_name"], prep["aspect"], prep["roi_xywh"]]:
-        print(f"WARNING: the rig changed since training (now {rig['name']} {rig['aspect']} {rig['roi']}, trained with "
-              f"{prep['camera_name']} {prep['aspect']} {prep['roi_xywh']}). Expect worse predictions until retraining.")
-    if rig["aspect"] != prep["aspect"]:
-        raise SystemExit("The box shape differs from the model's; retrain, or set the shape back in preview.py.")
+    check_rig(rig, prep)
     stored_wh, input_wh = tuple(prep["stored_size_wh"]), tuple(prep["input_size_wh"])
     in_w, in_h = input_wh
     cam = find_external(rig["name"])

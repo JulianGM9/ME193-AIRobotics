@@ -154,3 +154,20 @@ In practice the tilts are mostly about ±10–15°.
 ### Final model v2: S01–S05 + S07, ±20°, illumination augmentation, 25 epochs
 - 3,052 images, 149 s on MPS.
 - Accuracy on its own training data: 97.5%, with 4 the weakest at 89% (4 → 5 ×29, 4 → 3 ×18).
+
+**Phase 4 signed off (2026-11-11):** the live demo recognizes 0–5 "decently well".
+
+## Phase 5: Choosing the code
+Pooled held-out cross-validation (`scripts/choose_code.py`, `reports/crossval_rot20.json`: S01–S05, 2,272 images, each scored by a model that never saw its session), plus the unseen S07 test:
+
+| Digit | Held-out accuracy | Misread as | Stand-ins (other gestures read as it) | S07 (seed 0) |
+|---|---|---|---|---|
+| 1 | 79% | 2 ×48, 0 ×11 | 2 ×8 | 89% |
+| 2 | 85% | 3 ×33, 1 ×8 | 1 ×48, 3 ×18 | 100% |
+| 3 | 79% | 5 ×39, 4 ×27, 2 ×18 | 4 ×61, 2 ×33 | **47%** |
+| 4 | **64%** | 3 ×61, 5 ×48 | 5 ×31, 3 ×27 | 66% |
+| 5 | 88% | 4 ×31 | 4 ×48, 3 ×39 | 100% |
+| 0 (cancel gesture) | 99% | | | 100% |
+
+- 3 and 4 are weak in both tests, matching the professor's warning about 3. Recommended: build the code from 1, 2 and 5.
+- 4 and 3 are also the main stand-ins for 5 and 2, so a code avoiding them also limits look-alike gestures getting in.
