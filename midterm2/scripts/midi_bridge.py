@@ -4,6 +4,7 @@ Run from midterm2/ (the lock must be running on the UNO Q, on the same network):
   ../.venv/bin/python scripts/midi_bridge.py                     # board address from configs/midi.yaml
   ../.venv/bin/python scripts/midi_bridge.py --host 10.0.0.42
   ../.venv/bin/python scripts/midi_bridge.py --test    # no board: play digits 1-5 every 2 s, to check GarageBand
+  ../.venv/bin/python scripts/midi_bridge.py --song    # no board: play configs/lock.yaml's code as a tune, once
   --iac / --source override midi.yaml's output: the Mac's IAC bus, or a "Finger Lock" source (handlock/midi.py)
 
 Then in GarageBand: open a project with a Software Instrument track selected. GarageBand plays MIDI from every
@@ -17,7 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from handlock.events import EventClient
 from handlock.midi import MidiOut, pump
@@ -30,6 +32,15 @@ def main():
     port = music["board"].get("port", 5005)
     out = MidiOut(iac=music_out_is_iac(sys.argv))
     player = EventPlayer(music, out)
+    if "--song" in sys.argv:
+        import yaml
+        code = [str(d) for d in yaml.safe_load((ROOT / "configs" / "lock.yaml").read_text())["code"]]
+        print(f'Playing the code\'s {len(code)} notes on "{out.name}"')
+        for d in code:
+            player({"type": "digit", "digit": d})
+            pump(0.75)
+        pump(music.get("seconds", 0.6))
+        return
     if "--test" in sys.argv:
         print(f'Playing digits 1-5 on "{out.name}" every 2 s; you should hear them in GarageBand (Ctrl+C to stop)')
         try:

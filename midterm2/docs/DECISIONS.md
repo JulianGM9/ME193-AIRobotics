@@ -221,3 +221,14 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
 - **Trade-offs:**
   - **Security:** 5⁸ = 390,625 codes instead of 125.
   - **Reliability:** every digit is another chance to be misread. At about 3.7 s per digit (live median), an 8-digit code takes about 30 s to enter.
+
+**D38. The code is the first two measures of C418's "Minecraft".** The user transcribed 5 sounds (A–E) in the order A B C D A B C E.
+- **Mapping:** the three sounds that appear twice go on the most reliable digits; the two that appear once take the weak digits, which the song can't avoid, since 5 sounds need 5 digits.
+  - A (C#3 F#4 A#4) → 5
+  - B (G#4) → 2
+  - C (F#3 D#4) → 1
+  - D (A#3 F#4) → 4
+  - E (C#4) → 3
+- **Sound:** notes ring for 1.5 s, so the chords sound fuller.
+- **Preview:** `midi_bridge.py --song` plays the code as a tune.
+- **Security:** a code that is a well-known melody, with its note-to-digit mapping in a public repo (`configs/midi.yaml`), is guessable by anyone who knows the song. And each digit is played aloud as it is entered. Fine for a demo; for real security the mapping would be private and the lock silent.
