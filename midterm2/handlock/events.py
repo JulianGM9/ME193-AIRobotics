@@ -81,12 +81,14 @@ class EventClient:
             try:
                 self.sock = socket.create_connection((self.host, self.port), timeout=5)
                 self.sock.settimeout(None)
+                self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)  # notice a link that silently died
                 yield {"type": "connected"}
                 for line in self.sock.makefile("r"):
                     event = json.loads(line)
                     if event.get("type") == "pong":
                         event["rtt_ms"] = 1000 * (time.perf_counter() - float(event["x"]))
                     yield event
+                yield {"type": "disconnected", "error": "the lock closed the connection (app restarted?)"}
             except OSError as e:
                 yield {"type": "disconnected", "error": str(e)}
             self.sock = None
