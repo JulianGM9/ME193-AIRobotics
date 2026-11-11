@@ -173,3 +173,37 @@ Pooled held-out cross-validation (`scripts/choose_code.py`, `reports/crossval_ro
 - 4 and 3 are also the main stand-ins for 5 and 2, so a code avoiding them also limits look-alike gestures getting in.
 
 **Phase 5 signed off (2026-11-11):** the simulated lock (`scripts/lock_app.py`, SimHardware) opens only for the chosen code on the computer, with the webcam and model v2.
+
+## Final test: S06, scored once (2026-11-11)
+Model v2, `scripts/evaluate.py --final`: **92.2%** on 516 images never used for training or for choosing settings.
+
+| none | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| 100 | 100 | 86 | 79 | 89 | 92 | 100 |
+
+- Errors are almost all **over-counts by one**: 2 → 3 ×13, 3 → 4 ×8, 4 → 5 ×7, 1 → 2 ×6. The only under-count is 1 → 0 ×5.
+- 86% of images get ≥ 85% confidence, and **95.7% of those are correct**. That is why the lock's 8-frame confident hold is much more reliable than single-frame accuracy.
+- Figures: `reports/figures/confusion_test.png`, `per_class_test.png`, `mistakes_test.png`.
+
+## Phase 6: Mac vs UNO Q
+**Parity:** the same S06 images through PyTorch (Mac) and through ONNX/NumPy on both machines.
+- Largest logit difference: 1.4e-4.
+- Same prediction on 100% of images, and the same 92.2% on both machines.
+- Camera-frame preprocessing (crop, gray, `INTER_AREA` resize) on a synthetic 1280×720 frame: **bit-identical** between OpenCV 5.0 (Mac) and 4.13 (board), with 0 of 19,200 pixels different.
+
+**Speed and resources** (`scripts/benchmark.py`; single image, median):
+
+| | Mac (M1) | UNO Q (QRB2210, 4× A53) | UNO Q / Mac |
+|---|---|---|---|
+| Network, onnxruntime | 0.34 ms (p95 0.62) | 6.70 ms (p95 7.21) | 20× |
+| Network, NumPy fallback | 6.50 ms | 28.39 ms | 4× |
+| Preprocessing (stored → input) | 0.22 ms | 1.35 ms | 6× |
+| Model load (onnxruntime) | 0.17 s | 0.16 s | |
+| Imports (numpy, cv2) | 1.27 s | 0.94 s | |
+| Peak memory, benchmark process | 500 MB | 369 MB | |
+| S06 accuracy | 92.2% | 92.2% | identical |
+
+- The board is about 20× slower per network pass, but 8 ms of preprocessing and network fits easily in a 30 fps frame (33 ms).
+- The hand-written NumPy network is 4× slower than onnxruntime on the board, which uses optimized ARM kernels. It stays as a fallback only.
+- Board first start: about 1 minute to compile the sketch and install onnxruntime (20 MB) and numpy. Later starts reuse the cached environment.
+- Pending, once the webcam is on the board's hub: live fps, camera grab time, startup time to the first prediction (`data/perf.jsonl`), and a field-of-view check (`data/first_frame.jpg` vs the Mac).

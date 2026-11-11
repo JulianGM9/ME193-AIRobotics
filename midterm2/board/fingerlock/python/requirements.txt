@@ -1,0 +1,2 @@
+# numpy, opencv and pyyaml come with App Lab's python-apps-base image.
+onnxruntime

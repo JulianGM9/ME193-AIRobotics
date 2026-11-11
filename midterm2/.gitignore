@@ -3,3 +3,6 @@
 # The real unlock code, and attempt logs (an unlock attempt's log contains the code).
 configs/lock.yaml
 logs/
+
+# Board app staging (scripts/deploy_board.sh)
+build/

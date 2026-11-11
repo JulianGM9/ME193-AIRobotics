@@ -1,0 +1,31 @@
+{
+  "machine": "unoq",
+  "platform": "Linux-6.16.7-g0dd6551ae96b-aarch64-with-glibc2.41",
+  "python": "3.13.14",
+  "numpy": "2.5.4",
+  "opencv": "4.13.0",
+  "cpus": 4,
+  "import_s": 0.942,
+  "images": 516,
+  "backends": {
+    "onnxruntime": {
+      "load_s": 0.162,
+      "max_logit_diff_vs_pytorch": 0.00014495849609375,
+      "same_prediction": 1.0,
+      "accuracy_s06": 0.9224806201550387,
+      "preprocess_ms_median": 1.349,
+      "network_ms_median": 6.701,
+      "network_ms_p95": 7.209
+    },
+    "numpy": {
+      "load_s": 0.014,
+      "max_logit_diff_vs_pytorch": 0.000141143798828125,
+      "same_prediction": 1.0,
+      "accuracy_s06": 0.9224806201550387,
+      "preprocess_ms_median": 1.269,
+      "network_ms_median": 28.393,
+      "network_ms_p95": 28.826
+    }
+  },
+  "peak_memory_mb": 369.4
+}

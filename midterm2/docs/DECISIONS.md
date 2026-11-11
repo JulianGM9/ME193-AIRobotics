@@ -158,3 +158,32 @@ The Mac simulation draws exactly these arrays. In Phase 6, the Linux side sends 
 - **Logging:** every attempt is appended to `logs/attempts.jsonl`, with each digit's mean/min confidence, time taken and the classes seen while reading it.
 - All timings are in `lock.yaml`.
 - **Known gap:** restarting the app clears the lockout counter. On the board, the app runs permanently and has no keyboard.
+
+## Phase 6: UNO Q port (2026-11-11)
+
+**What the board offers** (checked on it, not from memory):
+- 4 GB RAM (3.6 GiB usable, so R9 is gone), 4 cores (aarch64).
+- Python 3.13 in App Lab's container, image `python-apps-base:0.12.0`, which already has numpy 2.5 and OpenCV 4.13.
+- onnxruntime 1.31.1 installed from `requirements.txt` at the app's first start.
+- The container bind-mounts `/dev`, allows video devices (char major 81) and adds group `video`, so a USB webcam is usable (R1).
+- The Servo library 1.3.0 lists the `zephyr` architecture, and the sketch compiled with it (R3).
+
+**D32. Deployment = ONNX + the Mac's own files.**
+- `scripts/export_onnx.py` writes `model.onnx` (430 KB, opset 17, dynamic batch), `model.npz` (raw weights for the NumPy fallback) and `parity_s06.npz` (PyTorch's logits for every S06 image).
+- `handlock/portable.py` runs either version without torch.
+- `scripts/deploy_board.sh` assembles the app from the same `preprocess.py`, `lockfsm.py`, `matrix.py`, `camera.py` and `hardware.py` the Mac uses, plus `board/fingerlock/` (only `main.py`, the sketch and metadata). It pushes with adb, or over SSH with `BOARD=arduino@<ip>`, and restarts the app with `arduino-app-cli`.
+- So there is one copy of every rule: preprocessing and lock logic can't drift between the Mac and the board.
+
+**D33. The MCU only executes; Linux decides.**
+- The sketch provides `show(104-char bit string)` and `servo(deg)`, and sends `button(n)`, debounced 30 ms, on D2 with a pull-up.
+- The servo signal is on D9. The MG995 needs its own 5–6 V supply with a common ground (D11).
+- Python uses `Bridge.notify`, which doesn't wait, so the camera loop never blocks on the MCU. It re-sends the frame and the angle every 2 s, in case the MCU restarted.
+- Until Linux talks, the matrix shows four corner dots: MCU alive. "?" means the webcam is missing (the app keeps retrying).
+
+**D34. Mac vs UNO Q comparison method.** `scripts/benchmark.py` is torch-free and runs unchanged on both machines:
+- the same 516 S06 images and the same `model.onnx`/`model.npz`;
+- single-image latency, because that is what the live loop does.
+
+Live fps and startup time on the board come from the app's own `data/perf.jsonl`.
+
+Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that delivers 1920×1080. The board's `qcom-venus` encoder and decoder are skipped. The camera runs in MJPG at 1280×720.

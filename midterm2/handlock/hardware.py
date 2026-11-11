@@ -4,8 +4,8 @@
     servo(open)     True = unlocked angle, False = locked angle
     button()        True once per press, since the last call
 
-SimHardware draws them on screen (SPACE = button). Phase 6 adds BoardHardware, which sends the same calls over
-the UNO Q's Bridge to the microcontroller sketch, so lockfsm.py runs unchanged on both.
+SimHardware draws them on screen (SPACE = button). BoardHardware sends the same calls over the UNO Q's Bridge
+to the microcontroller sketch, so lockfsm.py runs unchanged on both.
 """
 import cv2
 import numpy as np
@@ -76,3 +76,40 @@ class SimHardware:
         cv2.putText(panel, "SPACE = button   q = quit", (20, height - 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                     (180, 180, 180), 1)
         return panel
+
+
+class BoardHardware:
+    """The real lock on the UNO Q: the same three calls, sent over the Bridge to board/fingerlock/sketch.
+
+    bridge: arduino.app_utils.Bridge (or a stand-in in tests). Frames travel as a 104-character string of
+    '0'/'1', row by row. notify() doesn't wait for an answer, so the camera loop never blocks on the MCU.
+    """
+    RESEND_S = 2.0  # repeat the current frame and angle: covers an MCU that (re)started after we sent them
+
+    def __init__(self, bridge, locked_deg=0, open_deg=90):
+        self.bridge, self.locked_deg, self.open_deg = bridge, locked_deg, open_deg
+        self._presses = self._seen = 0
+        self._bits, self._deg, self._sent = None, locked_deg, 0.0
+        bridge.provide("button", self._on_button)
+
+    def _on_button(self, count=0):  # runs on the Bridge's thread: only count
+        self._presses += 1
+
+    def show(self, frame):
+        self._bits = "".join("1" if v else "0" for v in frame.ravel())
+        self.bridge.notify("show", self._bits)
+
+    def servo(self, open_):
+        self._deg = self.open_deg if open_ else self.locked_deg
+        self.bridge.notify("servo", int(self._deg))
+
+    def button(self):
+        pressed, self._seen = self._presses != self._seen, self._presses
+        return pressed
+
+    def refresh(self, now):
+        if now - self._sent >= self.RESEND_S:
+            self._sent = now
+            if self._bits:
+                self.bridge.notify("show", self._bits)
+            self.bridge.notify("servo", int(self._deg))

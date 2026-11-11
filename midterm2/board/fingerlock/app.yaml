@@ -1,0 +1,5 @@
+name: fingerlock
+description: "Finger-count code lock: webcam + CNN on Linux; button, LED matrix and servo on the MCU"
+icon: 🔒
+ports: []
+bricks: []

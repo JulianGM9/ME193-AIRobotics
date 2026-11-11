@@ -1,0 +1,31 @@
+{
+  "machine": "mac",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "python": "3.13.16",
+  "numpy": "2.5.3",
+  "opencv": "5.0.0",
+  "cpus": 8,
+  "import_s": 1.273,
+  "images": 516,
+  "backends": {
+    "onnxruntime": {
+      "load_s": 0.174,
+      "max_logit_diff_vs_pytorch": 0.00014495849609375,
+      "same_prediction": 1.0,
+      "accuracy_s06": 0.9224806201550387,
+      "preprocess_ms_median": 0.219,
+      "network_ms_median": 0.336,
+      "network_ms_p95": 0.617
+    },
+    "numpy": {
+      "load_s": 0.002,
+      "max_logit_diff_vs_pytorch": 0.00014495849609375,
+      "same_prediction": 1.0,
+      "accuracy_s06": 0.9224806201550387,
+      "preprocess_ms_median": 0.289,
+      "network_ms_median": 6.505,
+      "network_ms_p95": 13.782
+    }
+  },
+  "peak_memory_mb": 500.2
+}

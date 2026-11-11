@@ -127,3 +127,59 @@ def open_capture(cam: CameraInfo):
             return cap
     cap.release()
     raise CameraError(f"Could not read frames from [{cam.index}] {cam.name}")
+
+
+# ---- Linux (the UNO Q) -------------------------------------------------------------------------------------
+# No AVFoundation there: V4L2 lists every video device with a name in /sys/class/video4linux. The board's own
+# video encoder/decoder (qcom-venus) show up too, and a webcam can expose a second, metadata-only node; the
+# 1080p fingerprint check skips both.
+
+def linux_cameras():
+    """[(index, name)] for /dev/video*, in index order."""
+    found = []
+    for d in sorted(Path("/sys/class/video4linux").glob("video*"), key=lambda p: int(p.name[5:])):
+        found.append((int(d.name[5:]), (d / "name").read_text().strip()))
+    return found
+
+
+def _open_v4l2(index, w, h):
+    cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
+    # MJPG: the webcam compresses on board, so 1280x720 fits USB 2 at 30 fps (raw YUYV would drop to ~10 fps)
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+    return cap
+
+
+def find_external_linux():
+    """The webcam's index on Linux: the only device that delivers 1920x1080. Raises CameraError otherwise."""
+    tried = []
+    for index, name in linux_cameras():
+        if "venus" in name.lower():
+            continue
+        cap = _open_v4l2(index, PROBE_W, PROBE_H)
+        size = None
+        for _ in range(5):
+            ok, frame = cap.read()
+            if ok:
+                size = (frame.shape[1], frame.shape[0])
+                break
+        cap.release()
+        tried.append(f"  [{index}] {name}: {size}")
+        if size == (PROBE_W, PROBE_H):
+            return CameraInfo(index, name, size)
+    raise CameraError("External 1080p webcam not found (is it plugged into the hub?). Devices:\n" + "\n".join(tried))
+
+
+def open_capture_linux(cam: CameraInfo):
+    """Open the webcam at the capture resolution, keeping only the newest frame (no backlog when we're slow)."""
+    cap = _open_v4l2(cam.index, CAPTURE_W, CAPTURE_H)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    for _ in range(10):
+        ok, frame = cap.read()
+        if ok:
+            if (frame.shape[1], frame.shape[0]) != (CAPTURE_W, CAPTURE_H):
+                raise CameraError(f"{cam.name} gave {frame.shape[1]}x{frame.shape[0]}, wanted {CAPTURE_W}x{CAPTURE_H}")
+            return cap
+    cap.release()
+    raise CameraError(f"Could not read frames from /dev/video{cam.index} ({cam.name})")
