@@ -247,3 +247,9 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
 - **Why:** with 8 digits and a rig that is still being tuned, the 10 s-per-digit timeout ended attempts that were going fine. The button is a deliberate, reliable way to cancel.
 - **How:** `digit_timeout` now defaults to `null`, meaning no timeout. Setting a number in `lock.yaml` turns timeouts back on (`total_timeout` still defaults to `digit_timeout × length`).
 - **Trade-off:** a walked-away attempt stays open, and the next person continues it. That doesn't help an attacker, because every digit is still read before the verdict, and a wrong code still counts toward the lockout.
+
+**D41. A held fist deletes the last digit instead of cancelling** (2026-11-11, replaces "a fist cancels" from D1/D29). The user asked for a way to undo a misread digit without starting an 8-digit code over.
+- **How:** while a digit is being read, 8 confident fist frames remove the last confirmed digit. The lock then waits for an empty view before reading the replacement. With nothing entered yet, a fist does nothing.
+- **Cancelling:** the button is now the only cancel (D40).
+- **Record:** the attempt log records the deleted digits (`"deleted"`), and a `delete` event goes to listeners. GarageBand plays no note for it.
+- **Security:** no change. The verdict still comes only after a full code, so deleting reveals nothing about which digits were right. 0 still can't be part of a code.

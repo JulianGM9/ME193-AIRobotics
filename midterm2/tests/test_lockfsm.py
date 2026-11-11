@@ -80,12 +80,25 @@ def test_hand_held_still_cannot_count_twice():
     assert len(r.lock.attempt.digits) == 1 and r.lock.state == CLEAR
 
 
-def test_fist_cancels():
+def test_fist_deletes_last_digit():
     r = Run()
-    r.enter([5])
+    r.enter([5, 3])  # 3 is a mistake
     r.frames("none", 5)
     r.frames("0", 8)
-    assert r.lock.state == IDLE and r.records[-1]["result"] == "cancelled_fist"
+    assert r.lock.state == CLEAR and [d["digit"] for d in r.lock.attempt.digits] == ["5"]
+    for d in [2, 5]:
+        r.frames("none", 5)
+        r.frames(str(d), 8)
+    assert r.lock.state == UNLOCKED
+    assert r.records[-1]["entered"] == "525" and r.records[-1]["deleted"] == "3"
+
+
+def test_fist_with_nothing_entered_does_nothing():
+    r = Run()
+    r.press()
+    r.frames("none", 5)
+    r.frames("0", 8)
+    assert r.lock.state == CLEAR and r.lock.attempt.digits == [] and not r.records
 
 
 def test_digit_timeout():

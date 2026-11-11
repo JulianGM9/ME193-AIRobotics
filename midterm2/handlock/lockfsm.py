@@ -13,7 +13,8 @@ Because time is passed in, tests can replay a whole attempt in microseconds.
   (n = the code's length, 3-8 digits, D37)
   UNLOCKED --button or unlock_seconds--> IDLE (servo closes)
   FAIL --fail_seconds--> IDLE, or LOCKOUT after max_fails wrong codes in a row (each lockout twice as long)
-  During CLEAR/READ: a held fist (0) or the button cancels the attempt -> IDLE; so does a timeout, if one is set
+  During READ: a held fist (0) deletes the last digit entered -> CLEAR (D41)
+  During CLEAR/READ: the button cancels the attempt -> IDLE; so does a timeout, if one is set
   (off by default since D40: an attempt waits as long as you like)
 """
 from collections import Counter
@@ -24,7 +25,7 @@ from handlock import matrix
 IDLE, CLEAR, READ, UNLOCKED, FAIL, LOCKOUT = "IDLE", "CLEAR", "READ", "UNLOCKED", "FAIL", "LOCKOUT"
 CODE_DIGITS = ("1", "2", "3", "4", "5")
 MIN_LEN, MAX_LEN = 3, 8
-CANCEL = "0"  # a held fist cancels the attempt
+DELETE = "0"  # a held fist deletes the last digit entered (D41)
 EMPTY = "none"
 
 
@@ -83,13 +84,15 @@ class Attempt:
     digit_start: float
     digits: list = field(default_factory=list)  # one dict per confirmed digit
     seen: Counter = field(default_factory=Counter)  # top class every frame while reading the current digit
+    deleted: list = field(default_factory=list)  # digits removed with a fist, in order
 
 
 class Lock:
     """events(dict) is called at each moment something happens, for listeners such as the MIDI player (D36):
          {"type": "start"}                         the button started an attempt
          {"type": "digit", "digit": "5", "k": 1}   digit k (1 to the code's length) confirmed
-         {"type": "end", "result": "unlocked"}     also wrong_code, timeout, cancelled_fist, cancelled_button
+         {"type": "delete", "digit": "5", "k": 1}  a fist deleted digit k
+         {"type": "end", "result": "unlocked"}     also wrong_code, timeout, cancelled_button
          {"type": "lockout", "seconds": 30}
     """
 
@@ -152,8 +155,16 @@ class Lock:
             return
         a.seen[label] += 1
         if h.frames >= cfg.hold_frames:
-            if h.label == CANCEL:
-                return self._end(now, "cancelled_fist")
+            if h.label == DELETE:
+                # Undo a misread digit. The verdict still comes only after the full code, so deleting
+                # tells nobody anything about which digits were right.
+                if a.digits:
+                    gone = a.digits.pop()
+                    a.deleted.append(gone["digit"])
+                    self.events({"type": "delete", "digit": gone["digit"], "k": len(a.digits) + 1})
+                a.seen = Counter()
+                a.digit_start = now
+                return self._go(CLEAR)
             if h.label in CODE_DIGITS:
                 a.digits.append({"digit": h.label, "mean_conf": round(sum(h.confs) / len(h.confs), 4),
                                  "min_conf": round(min(h.confs), 4), "seconds": round(now - a.digit_start, 2),
@@ -183,6 +194,7 @@ class Lock:
         self.log({"result": result, "entered": "".join(d["digit"] for d in a.digits),
                   "duration_s": round(now - a.start, 2), "digits": a.digits,
                   "frames_seen_last": dict(a.seen) if result != "unlocked" else {},
+                  "deleted": "".join(a.deleted),
                   "fails_in_row": self.fails,
                   "lockout_next_s": self.lockout_length() if self.fails >= self.cfg.max_fails else 0})
         self.attempt = None
@@ -213,7 +225,7 @@ class Lock:
         if self.state == CLEAR:
             return matrix.with_bars(matrix.slots((entered + ["-"])[-3:]),
                                     h.frames / self.cfg.clear_frames if h.label == EMPTY else 0, done, done, n)
-        seen = h.label if h.label in CODE_DIGITS + (CANCEL,) else "?"
+        seen = h.label if h.label in CODE_DIGITS + (DELETE,) else "?"
         return matrix.with_bars(matrix.slots((entered + [seen])[-3:]),
                                 h.frames / self.cfg.hold_frames if seen != "?" else 0, done, done, n)
 
