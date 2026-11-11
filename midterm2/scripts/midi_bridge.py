@@ -3,6 +3,7 @@
 Run from midterm2/ (the lock must be running on the UNO Q, on the same network):
   ../.venv/bin/python scripts/midi_bridge.py                     # board address from configs/midi.yaml
   ../.venv/bin/python scripts/midi_bridge.py --host 10.0.0.42
+  ../.venv/bin/python scripts/midi_bridge.py --test    # no board: play digits 1-5 every 2 s, to check GarageBand
 
 Then in GarageBand: open a project with a Software Instrument track selected. GarageBand plays MIDI from every
 source, including "Finger Lock", which exists while this script runs. Every 5 s it measures the Wi-Fi round
@@ -28,6 +29,17 @@ def main():
     port = music["board"].get("port", 5005)
     out = MidiOut()
     player = EventPlayer(music, out)
+    if "--test" in sys.argv:
+        print('Playing digits 1-5 on "Finger Lock" every 2 s; you should hear them in GarageBand (Ctrl+C to stop)')
+        try:
+            while True:
+                for d in "12345":
+                    print(f"digit {d} -> notes {player({'type': 'digit', 'digit': d})}")
+                    time.sleep(music.get("seconds", 0.6) + 0.1)
+                time.sleep(2)
+        except KeyboardInterrupt:
+            out.all_off()
+            return
     client = EventClient(host, port)
     rtts = []
 
