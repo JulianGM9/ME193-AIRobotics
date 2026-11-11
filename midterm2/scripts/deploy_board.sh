@@ -31,7 +31,7 @@ mkdir -p "$STAGE/python/handlock" "$STAGE/python/models" "$STAGE/python/configs"
 cp -R board/fingerlock/app.yaml board/fingerlock/sketch "$STAGE/"
 cp board/fingerlock/python/main.py board/fingerlock/python/requirements.txt scripts/benchmark.py "$STAGE/python/"
 cp handlock/__init__.py handlock/preprocess.py handlock/lockfsm.py handlock/matrix.py handlock/portable.py \
-   handlock/camera.py handlock/hardware.py "$STAGE/python/handlock/"
+   handlock/camera.py handlock/hardware.py handlock/events.py "$STAGE/python/handlock/"
 cp models/model.onnx models/model.npz models/preprocess.json models/parity_s06.npz "$STAGE/python/models/"
 cp configs/lock.yaml configs/camera.json "$STAGE/python/configs/"
 cp -R data/raw/S06 "$STAGE/python/data/raw/"  # the benchmark's test images

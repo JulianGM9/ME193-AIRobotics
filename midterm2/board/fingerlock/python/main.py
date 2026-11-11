@@ -2,6 +2,7 @@
 
   webcam (V4L2) -> handlock/preprocess.py -> models/model.onnx (onnxruntime; NumPy fallback)
                -> handlock/lockfsm.py -> BoardHardware --Bridge--> sketch: LED matrix, servo; button -> here
+                                      -> EventServer (TCP 5005) --Wi-Fi--> Mac: GarageBand notes (D36)
 
 preprocess.py, lockfsm.py and matrix.py are the exact files the Mac uses; scripts/deploy_board.sh copies them
 here with the model, configs/lock.yaml and configs/camera.json. Every attempt is appended to data/attempts.jsonl
@@ -21,6 +22,7 @@ from arduino.app_utils import App, Bridge
 
 from handlock import matrix
 from handlock.camera import CameraError, find_external_linux, load_rig, open_capture_linux
+from handlock.events import EventServer
 from handlock.hardware import BoardHardware
 from handlock.lockfsm import Lock, LockConfig
 from handlock.portable import Classifier
@@ -48,7 +50,8 @@ rig = load_rig()
 clf = Classifier(HERE / "models", rig["roi"])
 print(f"[lock] model: {clf.net.name}, input {clf.input_wh}, box {rig['aspect']} {rig['roi']}", flush=True)
 hw = BoardHardware(Bridge, servo_cfg.get("locked_deg", 0), servo_cfg.get("open_deg", 90))
-lock = Lock(cfg, hw, log_attempt)
+events = EventServer(5005, log=lambda m: print(m, flush=True))  # scripts/midi_bridge.py on the Mac listens here
+lock = Lock(cfg, hw, log_attempt, events.send)
 cap = None
 NO_CAMERA = matrix.text("?")  # "?" while the webcam is missing; the lock icon means ready
 

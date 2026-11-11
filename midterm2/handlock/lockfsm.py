@@ -80,8 +80,15 @@ class Attempt:
 
 
 class Lock:
-    def __init__(self, cfg: LockConfig, hw, log=lambda record: None):
-        self.cfg, self.hw, self.log = cfg, hw, log
+    """events(dict) is called at each moment something happens, for listeners such as the MIDI player (D36):
+         {"type": "start"}                         the button started an attempt
+         {"type": "digit", "digit": "5", "k": 1}   digit k (1-3) confirmed
+         {"type": "end", "result": "unlocked"}     also wrong_code, timeout, cancelled_fist, cancelled_button
+         {"type": "lockout", "seconds": 30}
+    """
+
+    def __init__(self, cfg: LockConfig, hw, log=lambda record: None, events=lambda event: None):
+        self.cfg, self.hw, self.log, self.events = cfg, hw, log, events
         self.state, self.until = IDLE, 0.0
         self.fails, self.lockouts = 0, 0  # wrong codes in a row; lockouts since the last success
         self.attempt, self.hold = None, Hold()
@@ -94,6 +101,7 @@ class Lock:
         if self.state == IDLE:
             if button:
                 self.attempt = Attempt(start=now, digit_start=now)
+                self.events({"type": "start"})
                 self._go(CLEAR)
         elif self.state in (CLEAR, READ):
             self._reading(now, label, conf, button)
@@ -107,6 +115,7 @@ class Lock:
                     self.until = now + self.lockout_length()
                     self.lockouts += 1
                     self.fails = 0
+                    self.events({"type": "lockout", "seconds": self.until - now})
                     self._go(LOCKOUT)
                 else:
                     self._go(IDLE)
@@ -144,6 +153,7 @@ class Lock:
                                  "frames_seen": dict(a.seen)})
                 a.seen = Counter()
                 a.digit_start = now
+                self.events({"type": "digit", "digit": h.label, "k": len(a.digits)})
                 if len(a.digits) == 3:
                     return self._check(now)
                 self._go(CLEAR)
@@ -169,6 +179,7 @@ class Lock:
                   "lockout_next_s": self.lockout_length() if self.fails >= self.cfg.max_fails else 0})
         self.attempt = None
         self.until = now + hold_seconds
+        self.events({"type": "end", "result": result})
         self._go(state)
 
     def _go(self, state):

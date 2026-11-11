@@ -1,0 +1,14 @@
+# What the lock plays in GarageBand (DECISIONS.md D36): scripts/midi_bridge.py (board) or lock_app.py --midi (Mac).
+# Each digit plays one note or a chord when the lock confirms it. Note names: C4 = middle C, F#4, Bb3, ...
+# Digits can map to any notes in any order, e.g. a chord:  3: [E4, G4, B4]
+digits:        # C major pentatonic: every combination sounds pleasant
+  1: C4
+  2: D4
+  3: E4
+  4: G4
+  5: A4
+seconds: 0.8   # how long each note sounds
+velocity: 100  # loudness, 1-127
+board:         # where midi_bridge.py finds the lock
+  host: 10.247.137.94
+  port: 5005

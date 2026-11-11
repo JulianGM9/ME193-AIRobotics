@@ -194,3 +194,19 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
 - **Unchanged:** the full-width hold bar (row 7) and the pips (row 8).
 - **Pips:** an in-progress pip is now `#.#` instead of one middle LED, because a lone LED read as the "?"'s dot, misplaced.
 - **Security:** showing the entered digits tells an onlooker nothing they couldn't see from the hand itself, and the lock still never says which digit was wrong (D31).
+
+## Phase 7: Extension, the lock plays a tune (2026-11-11)
+
+**D36. Confirmed digits play notes in GarageBand, so the code is a melody.**
+- **Path:** board → Wi-Fi → Mac → MIDI → GarageBand.
+- **Events:** `lockfsm.Lock` reports start, digit, end and lockout through an `events` callback. The board's `EventServer` (TCP port 5005, opened in `app.yaml`) sends them as JSON lines. Each listener has its own queue and thread, so a slow or vanished Mac can't stall the camera loop, and the lock works the same with no Mac at all.
+- **Mac:** `scripts/midi_bridge.py` turns the events into notes using `configs/midi.yaml`. A digit maps to any note or chord, by name (C4, F#4, …), in any order, which leaves room for the Minecraft-song stretch goal. The default is C major pentatonic: 1–5 = C D E G A, where every combination sounds pleasant. Only confirmed digits make a sound (the user's choice).
+- **Testing:** `lock_app.py --keys --midi` plays the same notes from the Mac simulator.
+- **MIDI on macOS:** CoreMIDI called directly through `ctypes` (`handlock/midi.py`) creates a virtual source, "Finger Lock", which GarageBand uses automatically.
+  - `python-rtmidi` has no wheel for Python 3.13.16, and building it needs a C++ compiler that isn't installed.
+  - pyobjc's CoreMIDI wrapper lacks `MIDIReceived`.
+- **Why the board serves and the Mac connects:**
+  - Mac → board connections are already known to work on this network (SSH).
+  - It needs no public MQTT broker: no third party, and no extra delay.
+- **Measured round trip:** about 102 ms median (90th percentile 107 ms, minimum 10 ms). The board's Wi-Fi power saving is on, and the radio wakes once per beacon interval (102.4 ms), so a message waits up to one interval. The delay is steady enough for melodies. Turning power saving off needs root (`iw dev wlan0 set power_save off`).
+- **Security note:** playing each digit aloud broadcasts the code to anyone listening. It's an audio side channel, like watching the hand or the matrix.

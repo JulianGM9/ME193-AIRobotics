@@ -3,6 +3,7 @@
 Run from midterm2/:
   ../.venv/bin/python scripts/lock_app.py          # webcam + model
   ../.venv/bin/python scripts/lock_app.py --keys   # no webcam: keys 0-5 / n stand in for what the network sees
+  add --midi to play confirmed digits in GarageBand (configs/midi.yaml), through a MIDI source "Finger Lock"
 
 Keys (click the window first):  SPACE  the lock's button    q / Esc  quit
   --keys only:  0-5  "the network sees this many fingers" (held until another key)   n  empty paper
@@ -90,8 +91,14 @@ def main():
         clf = Classifier(rig["roi"])
         check_rig(rig, clf.prep)
         cap = open_capture(find_external(rig["name"]))
+    events = lambda event: None
+    if "--midi" in sys.argv:
+        from handlock.midi import MidiOut
+        from handlock.music import EventPlayer, load_music
+        events = EventPlayer(load_music(), MidiOut())
+        print('MIDI: playing confirmed digits on the source "Finger Lock" (configs/midi.yaml)')
     hw = SimHardware(servo.get("locked_deg", 0), servo.get("open_deg", 90))
-    lock = Lock(cfg, hw, logger(ATTEMPTS))
+    lock = Lock(cfg, hw, logger(ATTEMPTS), events)
     print(f"lock ready: hold {cfg.hold_frames} frames at >= {cfg.threshold:.0%}; attempts log to {ATTEMPTS}")
 
     t_prev = time.monotonic()

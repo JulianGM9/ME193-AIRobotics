@@ -1,5 +1,5 @@
 name: fingerlock
 description: "Finger-count code lock: webcam + CNN on Linux; button, LED matrix and servo on the MCU"
 icon: 🔒
-ports: []
+ports: [5005]  # lock events for scripts/midi_bridge.py
 bricks: []
