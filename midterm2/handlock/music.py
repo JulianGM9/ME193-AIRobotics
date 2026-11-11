@@ -49,3 +49,10 @@ class EventPlayer:
         if notes:
             self.out.play(notes, self.music.get("seconds", 0.6), self.music.get("velocity", 100))
         return notes
+
+
+def music_out_is_iac(argv, path=MIDI_YAML):
+    """--iac / --source on the command line win; otherwise midi.yaml's output (default: iac)."""
+    if "--source" in argv:
+        return False
+    return "--iac" in argv or yaml.safe_load(Path(path).read_text()).get("output", "iac") == "iac"

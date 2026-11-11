@@ -232,3 +232,10 @@ Model v2, `scripts/evaluate.py --final`: **92.2%** on 516 images never used for 
 - **Every confirmed digit** matched the hand shown, at a mean confidence of 0.976. Median time per digit, including clearing the paper: 3.7 s.
 
 **Real servo (2026-11-11):** the MG995 on D9, with its own supply and a common ground, opens on the correct code and relocks after 15 s or on the button. The default angles (0° locked, 90° open) needed no tuning. The full lock now runs standalone on the UNO Q: battery, hub, webcam, button, LED matrix and servo, with no computer attached.
+
+## Phase 7: The lock plays a tune
+- **Path:** board events over Wi-Fi → `midi_bridge.py` → MIDI → GarageBand.
+- **Round-trip delay:** median about 102–115 ms (90th percentile about 107 ms; one way about 50–60 ms). That matches the board's Wi-Fi power-save wake interval of 102.4 ms. The very first ping after connecting took 21.8 s while the link woke up.
+- **Problem: the virtual source wasn't heard.** The "Finger Lock" source worked (another process received every note), and GarageBand played it from `lock_app.py`, but not from `midi_bridge.py` started while GarageBand was already open. GarageBand appears to connect only to MIDI sources that exist when it starts.
+  - Running the macOS event loop in the bridge didn't help.
+  - **Fix:** send through the Mac's built-in **IAC bus**, which is permanent once switched on (Audio MIDI Setup → MIDI Studio → IAC Driver → "Device is online"). It is now the default (`midi.yaml: output: iac`), and GarageBand plays the notes.

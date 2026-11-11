@@ -4,7 +4,7 @@ Run from midterm2/ (the lock must be running on the UNO Q, on the same network):
   ../.venv/bin/python scripts/midi_bridge.py                     # board address from configs/midi.yaml
   ../.venv/bin/python scripts/midi_bridge.py --host 10.0.0.42
   ../.venv/bin/python scripts/midi_bridge.py --test    # no board: play digits 1-5 every 2 s, to check GarageBand
-  add --iac to send through the Mac's IAC bus instead of the "Finger Lock" source (see handlock/midi.py)
+  --iac / --source override midi.yaml's output: the Mac's IAC bus, or a "Finger Lock" source (handlock/midi.py)
 
 Then in GarageBand: open a project with a Software Instrument track selected. GarageBand plays MIDI from every
 source, including "Finger Lock", which exists while this script runs. Every 5 s it measures the Wi-Fi round
@@ -21,14 +21,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from handlock.events import EventClient
 from handlock.midi import MidiOut, pump
-from handlock.music import EventPlayer, load_music
+from handlock.music import EventPlayer, load_music, music_out_is_iac
 
 
 def main():
     music = load_music()
     host = sys.argv[sys.argv.index("--host") + 1] if "--host" in sys.argv else music["board"]["host"]
     port = music["board"].get("port", 5005)
-    out = MidiOut(iac="--iac" in sys.argv)
+    out = MidiOut(iac=music_out_is_iac(sys.argv))
     player = EventPlayer(music, out)
     if "--test" in sys.argv:
         print(f'Playing digits 1-5 on "{out.name}" every 2 s; you should hear them in GarageBand (Ctrl+C to stop)')

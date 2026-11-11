@@ -94,9 +94,9 @@ def main():
     events = lambda event: None
     if "--midi" in sys.argv:
         from handlock.midi import MidiOut
-        from handlock.music import EventPlayer, load_music
-        events = EventPlayer(load_music(), MidiOut(iac="--iac" in sys.argv))
-        print('MIDI: playing confirmed digits on the source "Finger Lock" (configs/midi.yaml)')
+        from handlock.music import EventPlayer, load_music, music_out_is_iac
+        events = EventPlayer(load_music(), MidiOut(iac=music_out_is_iac(sys.argv)))
+        print(f'MIDI: playing confirmed digits on "{events.out.name}" (configs/midi.yaml)')
     hw = SimHardware(servo.get("locked_deg", 0), servo.get("open_deg", 90))
     lock = Lock(cfg, hw, logger(ATTEMPTS), events)
     print(f"lock ready: hold {cfg.hold_frames} frames at >= {cfg.threshold:.0%}; attempts log to {ATTEMPTS}")
