@@ -171,3 +171,5 @@ Pooled held-out cross-validation (`scripts/choose_code.py`, `reports/crossval_ro
 
 - 3 and 4 are weak in both tests, matching the professor's warning about 3. Recommended: build the code from 1, 2 and 5.
 - 4 and 3 are also the main stand-ins for 5 and 2, so a code avoiding them also limits look-alike gestures getting in.
+
+**Phase 5 signed off (2026-11-11):** the simulated lock (`scripts/lock_app.py`, SimHardware) opens only for the chosen code on the computer, with the webcam and model v2.
