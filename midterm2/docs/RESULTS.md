@@ -230,3 +230,5 @@ Model v2, `scripts/evaluate.py --final`: **92.2%** on 516 images never used for 
 - **Wrong codes:** 3 of 3 rejected, including one containing a correctly read 3.
 - **Timeouts:** 2 attempts timed out with only empty paper seen.
 - **Every confirmed digit** matched the hand shown, at a mean confidence of 0.976. Median time per digit, including clearing the paper: 3.7 s.
+
+**Real servo (2026-11-11):** the MG995 on D9, with its own supply and a common ground, opens on the correct code and relocks after 15 s or on the button. The default angles (0° locked, 90° open) needed no tuning. The full lock now runs standalone on the UNO Q: battery, hub, webcam, button, LED matrix and servo, with no computer attached.
