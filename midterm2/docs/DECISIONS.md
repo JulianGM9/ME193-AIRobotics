@@ -233,12 +233,12 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
 - **Preview:** `midi_bridge.py --song` plays the code as a tune.
 - **Security:** a code that is a well-known melody, with its note-to-digit mapping in a public repo (`configs/midi.yaml`), is guessable by anyone who knows the song. And each digit is played aloud as it is entered. Fine for a demo; for real security the mapping would be private and the lock silent.
 
-## D39: A contrast gate calls a near-blank view "none" (Phase 6 fix, 2026-11-11)
-**Problem:** In the finished box, the board read the empty sheet as "1" at 99.8%, so the lock never left "remove your hand" and timed out. The Mac model gave the same answer on the board's saved frame, so this was not a port bug. The new sheet under the box's dim, even light is flatter than anything in training. Pixel std of the stored image: 7.0 on the board; at least 9.9 for training "none"; at least 20.8 for training hands. Per-image normalization (D17) scales every image to std 1, so faint wrinkles become strong shapes the network never saw. Softmax is confident anyway: high confidence is not the same as knowing.
-**Decision:** If the stored image's std is below `BLANK_STD = 12`, skip the network and return "none" (`preprocess.is_blank`). This applies in both classifiers, so the Mac and the board behave the same.
-**Why 12:** It is above the empty box (7) and well below every hand in the dataset (20.8 or more).
-**Alternatives:**
-- Change the lighting or flatten the sheet: free, but fragile.
-- Capture a new session at the box and retrain: the real fix for a changed scene, but about 45 minutes.
-- Add an explicit "unknown" class: needs data we don't have.
-**Risk:** In the box's dim light, a hand could also fall below 12 and be ignored. Check that digits still register. If they don't, lower the threshold or capture S08.
+**D39. A contrast gate calls a near-blank view "none"** (Phase 6 fix, 2026-11-11).
+- **Problem:** In the finished box, the board read the empty sheet as "1" at 99.8%, so the lock never left "remove your hand" and timed out. The Mac model gave the same answer on the board's saved frame, so this was not a port bug. The new sheet under the box's dim, even light is flatter than anything in training. Pixel std of the stored image: 7.0 on the board; at least 9.9 for training "none"; at least 20.8 for training hands. Per-image normalization (D17) scales every image to std 1, so faint wrinkles become strong shapes the network never saw. Softmax is confident anyway: high confidence is not the same as knowing.
+- **Decision:** If the stored image's std is below `BLANK_STD = 12`, skip the network and return "none" (`preprocess.is_blank`). This applies in both classifiers, so the Mac and the board behave the same.
+- **Why 12:** It is above the empty box (7) and well below every hand in the dataset (20.8 or more).
+- **Alternatives:**
+  - Change the lighting or flatten the sheet: free, but fragile.
+  - Capture a new session at the box and retrain: the real fix for a changed scene, but about 45 minutes.
+  - Add an explicit "unknown" class: needs data we don't have.
+- **Risk:** In the box's dim light, a hand could also fall below 12 and be ignored. Check that digits still register. If they don't, lower the threshold or capture S08.
