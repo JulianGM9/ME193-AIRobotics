@@ -89,10 +89,19 @@ def test_fist_cancels():
 
 
 def test_digit_timeout():
-    r = Run()
+    r = Run(digit_timeout=10)
     r.press()
     r.wait(10.1)
     assert r.lock.state == IDLE and r.records[-1]["result"] == "timeout"
+
+
+def test_no_timeout_by_default_button_cancels():
+    r = Run()
+    r.enter([5])
+    r.wait(120)
+    assert r.lock.state == READ and not r.records  # still waiting for digit 2 after 2 minutes
+    r.press()
+    assert r.lock.state == IDLE and r.records[-1]["result"] == "cancelled_button"
 
 
 def test_lockout_after_three_wrong_codes_and_doubling():
@@ -140,8 +149,8 @@ def test_bad_codes_rejected():
 
 def test_eight_digit_code():
     code = [5, 2, 1, 5, 2, 2, 1, 5]
-    r = Run(code=code)
-    assert r.lock.cfg.total_timeout == 80  # default: 10 s per digit
+    r = Run(code=code, digit_timeout=10)
+    assert r.lock.cfg.total_timeout == 80  # 10 s per digit
     r.enter(code[:5])
     rows = matrix.to_rows(r.hw.frame)
     assert rows[:5] == matrix.to_rows(matrix.slots(["5", "2", "-"]))[:5]  # last two entered, then the current slot

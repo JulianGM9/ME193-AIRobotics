@@ -242,3 +242,8 @@ Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that deli
   - Capture a new session at the box and retrain: the real fix for a changed scene, but about 45 minutes.
   - Add an explicit "unknown" class: needs data we don't have.
 - **Risk:** In the box's dim light, a hand could also fall below 12 and be ignored. Check that digits still register. If they don't, lower the threshold or capture S08.
+
+**D40. No automatic timeout; the button cancels an attempt** (2026-11-11). At the user's request, an attempt now waits as long as needed. It ends only when the code is complete (unlock or wrong code), when a fist is held, or when the button is pressed.
+- **Why:** with 8 digits and a rig that is still being tuned, the 10 s-per-digit timeout ended attempts that were going fine. The button is a deliberate, reliable way to cancel.
+- **How:** `digit_timeout` now defaults to `null`, meaning no timeout. Setting a number in `lock.yaml` turns timeouts back on (`total_timeout` still defaults to `digit_timeout × length`).
+- **Trade-off:** a walked-away attempt stays open, and the next person continues it. That doesn't help an attacker, because every digit is still read before the verdict, and a wrong code still counts toward the lockout.

@@ -13,7 +13,8 @@ Because time is passed in, tests can replay a whole attempt in microseconds.
   (n = the code's length, 3-8 digits, D37)
   UNLOCKED --button or unlock_seconds--> IDLE (servo closes)
   FAIL --fail_seconds--> IDLE, or LOCKOUT after max_fails wrong codes in a row (each lockout twice as long)
-  During CLEAR/READ: a held fist (0), the button, or a timeout cancels the attempt -> IDLE
+  During CLEAR/READ: a held fist (0) or the button cancels the attempt -> IDLE; so does a timeout, if one is set
+  (off by default since D40: an attempt waits as long as you like)
 """
 from collections import Counter
 from dataclasses import dataclass, field
@@ -33,8 +34,8 @@ class LockConfig:
     hold_frames: int = 8   # a digit is confirmed after this many consecutive confident frames of the same class
     clear_frames: int = 5  # "none" frames needed between digits
     threshold: float = 0.85
-    digit_timeout: float = 10.0
-    total_timeout: float = None  # None: digit_timeout x code length
+    digit_timeout: float = None  # seconds per digit; None: no timeout (D40)
+    total_timeout: float = None  # None: digit_timeout x code length (or no timeout if digit_timeout is None)
     unlock_seconds: float = 15.0
     fail_seconds: float = 2.0
     max_fails: int = 3
@@ -48,7 +49,7 @@ class LockConfig:
             raise ValueError(f"lock code must be {MIN_LEN}-{MAX_LEN} digits from 1-5, got {code}")
         known = cls.__dataclass_fields__
         cfg = cls(code=code, **{k: v for k, v in d.items() if k in known})
-        if cfg.total_timeout is None:
+        if cfg.total_timeout is None and cfg.digit_timeout is not None:
             cfg.total_timeout = cfg.digit_timeout * len(code)
         return cfg
 
@@ -138,7 +139,8 @@ class Lock:
         a, cfg = self.attempt, self.cfg
         if button:
             return self._end(now, "cancelled_button")
-        if now - a.start > cfg.total_timeout or now - a.digit_start > cfg.digit_timeout:
+        if ((cfg.total_timeout is not None and now - a.start > cfg.total_timeout)
+                or (cfg.digit_timeout is not None and now - a.digit_start > cfg.digit_timeout)):
             return self._end(now, "timeout")
         self.hold.update(label, conf, cfg.threshold)
         h = self.hold
