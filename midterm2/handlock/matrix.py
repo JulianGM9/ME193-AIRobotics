@@ -3,9 +3,9 @@
 numpy only, so the board's Python can build the same frames and send them to the sketch over the Bridge.
 A frame is a uint8 array of shape (8, 13): 8 rows, 13 columns, 1 = LED on.
 
-Layout:   rows 0-5  icon or digit
+Layout:   rows 0-5  icon, or while entering the code: one 3x5 digit per code position (slots(), D35)
           row  6    hold bar: fills as a prediction is held (how close a digit is to being confirmed)
-          row  7    three progress pips: one per code digit
+          row  7    three progress pips, one per code digit: ### entered, #.# in progress, off = not reached
 """
 import numpy as np
 
@@ -23,6 +23,7 @@ GLYPHS = {  # 3x5 font
     "8": ["###", "#.#", "###", "#.#", "###"],
     "9": ["###", "#.#", "###", "..#", "###"],
     "?": ["###", "..#", ".##", "...", ".#."],
+    "-": ["...", "...", "###", "...", "..."],
 }
 ICONS = {
     "lock":  [".###.", "#...#", "#####", "##.##", "##.##", "#####"],
@@ -62,6 +63,16 @@ def text(s):
     return f
 
 
+def slots(chars):
+    """Up to 3 glyphs at fixed positions, columns 1-3, 5-7 and 9-11: each sits right above its progress pip.
+    None (or a missing entry) leaves that position dark."""
+    f = blank()
+    for k, c in enumerate(chars[:3]):
+        if c is not None:
+            f[0:5, 1 + 4 * k:4 + 4 * k] = _bits(GLYPHS[c])
+    return f
+
+
 def with_bars(f, hold=0.0, done=0, current=None):
     """Add the hold bar (0-1) and the progress pips: `done` digits entered, pip `current` in progress."""
     f = f.copy()
@@ -71,7 +82,7 @@ def with_bars(f, hold=0.0, done=0, current=None):
         if k < done:
             f[7, cols] = 1
         elif k == current:
-            f[7, 2 + 4 * k] = 1  # in progress: middle LED only
+            f[7, [1 + 4 * k, 3 + 4 * k]] = 1  # in progress: the two ends (a lone middle LED looked like a stray dot)
     return f
 
 

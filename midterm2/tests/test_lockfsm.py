@@ -122,9 +122,14 @@ def test_matrix_frames():
     r.frames("none", 5)
     r.frames("2", 4)
     rows = matrix.to_rows(r.hw.frame)
-    assert rows[:5] == matrix.to_rows(matrix.text("2"))[:5]
+    assert rows[:5] == matrix.to_rows(matrix.slots(["5", "2"]))[:5]  # entered 5, live reading 2
     assert rows[6] == "######......."   # hold bar half full (4 of 8 frames)
-    assert rows[7] == ".###..#......"   # digit 1 done, digit 2 in progress
+    assert rows[7] == ".###.#.#....."   # digit 1 done, digit 2 in progress
+    r.frames("2", 4)  # confirmed: now waiting for empty paper before digit 3
+    r.frames("none", 2)
+    rows = matrix.to_rows(r.hw.frame)
+    assert rows[:5] == matrix.to_rows(matrix.slots(["5", "2", "-"]))[:5]
+    assert rows[7] == ".###.###.#.#."
 
 
 def test_bad_codes_rejected():

@@ -186,13 +186,16 @@ class Lock:
             return matrix.icon("cross")
         if self.state == LOCKOUT:
             return matrix.text(str(min(999, int(self.until - now) + 1)))
-        done, h = len(self.attempt.digits), self.hold
+        # Entering the code: the digits entered so far stay in their slots; the current slot shows "-" while
+        # waiting for empty paper, then the digit the network currently sees ("?" if it isn't sure) (D35)
+        entered, h = [d["digit"] for d in self.attempt.digits], self.hold
+        done = len(entered)
         if self.state == CLEAR:
-            return matrix.with_bars(matrix.icon("clear"), h.frames / self.cfg.clear_frames if h.label == EMPTY else 0,
-                                    done, done)
-        # READ: show the digit the network currently sees, and how close it is to being confirmed
+            return matrix.with_bars(matrix.slots(entered + ["-"]),
+                                    h.frames / self.cfg.clear_frames if h.label == EMPTY else 0, done, done)
         seen = h.label if h.label in CODE_DIGITS + (CANCEL,) else "?"
-        return matrix.with_bars(matrix.text(seen), h.frames / self.cfg.hold_frames if seen != "?" else 0, done, done)
+        return matrix.with_bars(matrix.slots(entered + [seen]), h.frames / self.cfg.hold_frames if seen != "?" else 0,
+                                done, done)
 
     def status(self, now=0.0):
         """One line of text describing the state, for the screen and the board's console."""

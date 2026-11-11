@@ -187,3 +187,10 @@ The Mac simulation draws exactly these arrays. In Phase 6, the Linux side sends 
 Live fps and startup time on the board come from the app's own `data/perf.jsonl`.
 
 Linux V4L2 replaces AVFoundation: the webcam is the only `/dev/video*` that delivers 1920×1080. The board's `qcom-venus` encoder and decoder are skipped. The camera runs in MJPG at 1280×720.
+
+**D35. While entering the code, the matrix shows the digits entered so far** (user request after the first board test).
+- **Layout:** three 3×5 slots at columns 1–3, 5–7 and 9–11, each directly above its progress pip.
+- **The current slot** shows "-" while waiting for empty paper, then the live reading: a digit, or "?" when the network isn't confident.
+- **Unchanged:** the full-width hold bar (row 7) and the pips (row 8).
+- **Pips:** an in-progress pip is now `#.#` instead of one middle LED, because a lone LED read as the "?"'s dot, misplaced.
+- **Security:** showing the entered digits tells an onlooker nothing they couldn't see from the hand itself, and the lock still never says which digit was wrong (D31).
