@@ -1,9 +1,11 @@
 """The finger-code lock on the computer, with simulated hardware (Phase 5).
 
 Run from midterm2/:
-  ../.venv/bin/python scripts/lock_app.py
+  ../.venv/bin/python scripts/lock_app.py          # webcam + model
+  ../.venv/bin/python scripts/lock_app.py --keys   # no webcam: keys 0-5 / n stand in for what the network sees
 
 Keys (click the window first):  SPACE  the lock's button    q / Esc  quit
+  --keys only:  0-5  "the network sees this many fingers" (held until another key)   n  empty paper
 Every attempt is appended to logs/attempts.jsonl.
 """
 import json
@@ -52,12 +54,42 @@ def logger(path):
     return log
 
 
+class KeyboardCamera:
+    """--keys: no webcam or model. The last key pressed (0-5, n) is what the "network" sees, at full confidence."""
+    classes = ["none", "0", "1", "2", "3", "4", "5"]
+
+    def __init__(self):
+        self.label = "none"
+
+    def key(self, k):
+        if k == ord("n"):
+            self.label = "none"
+        elif ord("0") <= k <= ord("5"):
+            self.label = chr(k)
+
+    def read(self):
+        time.sleep(1 / 30)
+        frame = np.full((720, 1280, 3), 235, np.uint8)
+        cv2.putText(frame, "keyboard mode: 0-5 = fingers, n = empty paper", (30, 120), cv2.FONT_HERSHEY_SIMPLEX, 1.1,
+                    (60, 60, 60), 2)
+        return True, frame
+
+    def __call__(self, frame):
+        return np.eye(len(self.classes))[self.classes.index(self.label)], None, None
+
+    def release(self):
+        pass
+
+
 def main():
     cfg, servo = load_lock_config()
     rig = load_rig()
-    clf = Classifier(rig["roi"])
-    check_rig(rig, clf.prep)
-    cap = open_capture(find_external(rig["name"]))
+    if "--keys" in sys.argv:
+        clf = cap = KeyboardCamera()
+    else:
+        clf = Classifier(rig["roi"])
+        check_rig(rig, clf.prep)
+        cap = open_capture(find_external(rig["name"]))
     hw = SimHardware(servo.get("locked_deg", 0), servo.get("open_deg", 90))
     lock = Lock(cfg, hw, logger(ATTEMPTS))
     print(f"lock ready: hold {cfg.hold_frames} frames at >= {cfg.threshold:.0%}; attempts log to {ATTEMPTS}")
@@ -91,6 +123,8 @@ def main():
             break
         if key == ord(" "):
             hw.press()
+        elif isinstance(clf, KeyboardCamera):
+            clf.key(key)
 
     cap.release()
     cv2.destroyAllWindows()
