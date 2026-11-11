@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from handlock.preprocess import crop_roi, to_input, to_stored
+from handlock.preprocess import blank_probs, crop_roi, is_blank, to_input, to_stored
 
 
 class OnnxNet:
@@ -98,4 +98,6 @@ class Classifier:
     def __call__(self, frame):
         stored = to_stored(crop_roi(frame, self.roi), self.stored_wh)
         x = to_input(stored, self.input_wh, self.prep.get("clahe", False))
+        if is_blank(stored):
+            return blank_probs(self.classes), stored, x
         return softmax(self.net(x[None, None])[0]), stored, x

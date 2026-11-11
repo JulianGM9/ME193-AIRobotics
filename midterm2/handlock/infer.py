@@ -11,7 +11,7 @@ import torch
 import torch.nn.functional as F
 
 from handlock.model import FingerCNN
-from handlock.preprocess import crop_roi, to_input, to_stored
+from handlock.preprocess import blank_probs, crop_roi, is_blank, to_input, to_stored
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,6 +46,8 @@ class Classifier:
     def __call__(self, frame):
         stored = to_stored(crop_roi(frame, self.roi), self.stored_wh)
         x = to_input(stored, self.input_wh, self.prep.get("clahe", False))
+        if is_blank(stored):
+            return blank_probs(self.classes), stored, x
         with torch.no_grad():
             probs = F.softmax(self.model(torch.from_numpy(x)[None, None]), dim=1)[0].numpy()  # input (1, 1, H, W)
         return probs, stored, x

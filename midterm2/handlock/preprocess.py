@@ -17,6 +17,9 @@ ASPECTS = {  # name: (ratio w, ratio h, stored (w, h), network input (w, h))
     "16:9": (16, 9, (192, 108), (128, 72)),
 }
 MIN_ROI_W = 160
+# A stored image flatter than this (pixel std) is an empty view, whatever the network says (D39): per-image
+# normalization would stretch faint paper wrinkles into strong shapes. Training "none" images are >= 9.9, hands >= 20.8.
+BLANK_STD = 12.0
 
 
 def stored_size(aspect):
@@ -72,3 +75,12 @@ def to_input(stored, size_wh, clahe=False):
         stored = _CLAHE.apply(stored)
     small = cv2.resize(stored, size_wh, interpolation=cv2.INTER_AREA).astype(np.float32)
     return (small - small.mean()) / (small.std() + 1e-6)
+
+
+def is_blank(stored):
+    """True for a near-uniform view (no hand): skip the network and call it "none" (D39)."""
+    return float(stored.std()) < BLANK_STD
+
+
+def blank_probs(classes):
+    return np.array([1.0 if c == "none" else 0.0 for c in classes], dtype=np.float32)
