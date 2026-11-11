@@ -239,3 +239,31 @@ Model v2, `scripts/evaluate.py --final`: **92.2%** on 516 images never used for 
 - **Problem: the virtual source wasn't heard.** The "Finger Lock" source worked (another process received every note), and GarageBand played it from `lock_app.py`, but not from `midi_bridge.py` started while GarageBand was already open. GarageBand appears to connect only to MIDI sources that exist when it starts.
   - Running the macOS event loop in the bridge didn't help.
   - **Fix:** send through the Mac's built-in **IAC bus**, which is permanent once switched on (Audio MIDI Setup → MIDI Studio → IAC Driver → "Device is online"). It is now the default (`midi.yaml: output: iac`), and GarageBand plays the notes.
+
+## Phase 6 again: the finished box (2026-11-11)
+Moving the rig into the built box caused two misreads that the S06 test couldn't have caught. Neither was a port bug: the Mac model gives the same answers on the board's saved images.
+
+**1. The empty box read as "1" at 99.8%.**
+- **Effect:** the lock never got past "remove your hand".
+- **Cause:** the box's sheet under dim, even light is flatter than any training image. Pixel std: 7.0 in the box; at least 9.9 for training "none"; at least 20.8 for training hands. Per-image normalization stretched its faint wrinkles into strong shapes.
+- **Fix:** a contrast gate (D39). A view with std below 12 counts as "none". After the fix, the box reads "none" at 100%.
+
+**2. Fists read as "1".**
+- **Effect:** 7 of 7 fists in one attempt were read as 1, at 98–100% confidence.
+- **Cause:** the board's saved images (`reports/box_fists_read_as_1.png`) show the fist high in the view, against the top edge. Tested on those images:
+
+  | Edit | Reads 0 |
+  |---|---|
+  | Rings removed | 0 of 4 |
+  | Fist moved 15 px down (of 120) | 3 of 4 |
+  | Fist moved 30 px down | 3 of 4; the 4th almost an even split (0.56 for 1 vs 0.44 for 0) |
+
+  Training 1s are a hand high in the view with one finger below it, and training fists sat lower, with the wrist in view. The network partly learned "hand high in the frame = 1": a **position shortcut**, not finger counting.
+- **Fix:** hold the fist deeper in the box. Confirmed working. A lasting fix would be training data with fists held high, or more vertical-shift augmentation.
+
+**Limitations (for the write-up):**
+- Softmax confidence is not certainty: 99.8% for a blank sheet.
+- The model depends on scene contrast and on where the hand sits in the view, not only on finger shape.
+- A scene change (lighting, surface, hand position) needs new data.
+
+**Tooling:** the board now saves the image behind every confirmed or deleted digit to `data/snaps/` (newest 200 kept), so any misread can be diagnosed this way.

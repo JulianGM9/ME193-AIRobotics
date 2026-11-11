@@ -6,7 +6,8 @@
 
 preprocess.py, lockfsm.py and matrix.py are the exact files the Mac uses; scripts/deploy_board.sh copies them
 here with the model, configs/lock.yaml and configs/camera.json. Every attempt is appended to data/attempts.jsonl
-and a performance line to data/perf.jsonl every PERF_EVERY_S (pull them with adb).
+and a performance line to data/perf.jsonl every PERF_EVERY_S (pull them with adb). The image behind each confirmed
+or deleted digit goes to data/snaps/ (newest SNAPS_KEEP kept), to see what the network saw when it got one wrong.
 """
 import time
 
@@ -29,8 +30,10 @@ from handlock.portable import Classifier
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
-DATA.mkdir(exist_ok=True)
+SNAPS = DATA / "snaps"
+SNAPS.mkdir(parents=True, exist_ok=True)
 PERF_EVERY_S = 10.0
+SNAPS_KEEP = 200
 
 
 def append(path, record):
@@ -51,7 +54,20 @@ clf = Classifier(HERE / "models", rig["roi"])
 print(f"[lock] model: {clf.net.name}, input {clf.input_wh}, box {rig['aspect']} {rig['roi']}", flush=True)
 hw = BoardHardware(Bridge, servo_cfg.get("locked_deg", 0), servo_cfg.get("open_deg", 90))
 events = EventServer(5005, log=lambda m: print(m, flush=True))  # scripts/midi_bridge.py on the Mac listens here
-lock = Lock(cfg, hw, log_attempt, events.send)
+last_stored = None  # the stored image of the frame being processed
+
+
+def on_event(event):
+    """Pass lock events to listeners; save the image behind each digit (stored size, what the network judged)."""
+    events.send(event)
+    if event["type"] in ("digit", "delete") and last_stored is not None:
+        name = f"{time.strftime('%Y%m%d_%H%M%S')}_{event['type']}{event['k']}_{event['digit']}.png"
+        cv2.imwrite(str(SNAPS / name), last_stored)
+        for old in sorted(SNAPS.glob("*.png"))[:-SNAPS_KEEP]:
+            old.unlink()
+
+
+lock = Lock(cfg, hw, log_attempt, on_event)
 cap = None
 NO_CAMERA = matrix.text("?")  # "?" while the webcam is missing; the lock icon means ready
 
@@ -78,7 +94,7 @@ perf = {"frames": 0, "grab_ms": [], "infer_ms": [], "since": time.monotonic(), "
 
 
 def loop():
-    global cap
+    global cap, last_stored
     if cap is None:
         return connect_camera()
     t0 = time.perf_counter()
@@ -89,7 +105,7 @@ def loop():
         cap = None
         return
     t1 = time.perf_counter()
-    probs, _, _ = clf(frame)
+    probs, last_stored, _ = clf(frame)
     t2 = time.perf_counter()
     top = int(probs.argmax())
     label, conf = clf.classes[top], float(probs[top])
