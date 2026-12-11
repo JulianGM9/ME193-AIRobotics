@@ -1,0 +1,50 @@
+# TEST copy of skillserver.yaml: identical except the topic base. Robot geometry/limits stay in robot.yaml.
+
+mqtt:
+  host: test.mosquitto.org     # public broker: every message is untrusted
+  port: 1883                   # plain TCP
+  ws_port: 8080                # WebSocket fallback if 1883 is blocked
+  keepalive_s: 10
+  client_id_prefix: rocky-pi
+  topic_prefix: "ME193/q/Julian-test/"   # TEST base (contract v0.2): every test/mock/sim run
+
+security:
+  key_file: ~/.config/rocky/skill_hmac.key   # shared HMAC key; never in git or MQTT
+  ts_window_s: 10           # contract v0.2: reject commands whose ts is >10 s off our clock
+  replay_ttl_s: 600         # remember command ids this long
+  max_payload_bytes: 2048   # contract v0.2: every payload <= 2 KB
+  require_signed_brain_heartbeat: true
+
+heartbeat:
+  period_s: 1.0
+  brain_timeout_s: 3.0      # executing + no brain heartbeat this long -> stop
+
+health:
+  period_s: 2.0             # bus health poll while not executing
+  vin_refuse_mv: 6500       # refuse motion below this (rated min 6.0 V + sag margin)
+  vin_abort_mv: 6000        # stop during a skill below this (LX-16A rated minimum)
+  vin_max_mv: 8400          # LX-16A rated maximum
+  temp_refuse_c: 55
+  temp_abort_c: 65
+
+imu:
+  enabled: true
+  bus: 1                    # /dev/i2c-1 (needs dtparam=i2c_arm=on)
+  address: 0x68             # MPU-6050 (0x69 if AD0 is high)
+  rate_hz: 50
+  telemetry_hz: 10
+  gyro_bias_samples: 100    # robot must be still at startup (2 s at 50 Hz)
+  tilt_warn_deg: 12
+  tilt_trip_deg: 20         # stop + latch past this, sustained...
+  tilt_trip_ms: 200         # ...for this long
+
+logging:
+  file: logs/skillserver.jsonl
+
+shutdown:
+  # What happens when the server, tools/console.py or tools/pose.py quits normally.
+  # Never runs if e-stopped, tilted or faulted, or if the servo supply is low:
+  # then it just freezes and holds. A second Ctrl+C stops the shutdown moves.
+  open_claw: true           # release the gripper
+  legs_to: stand            # a pose from robot.yaml poses: (stand keeps it upright; zero let it fall over), or "hold"
+  via_sit: false            # true = from an odd pose (e.g. stopped mid-walk) sit first, then stand

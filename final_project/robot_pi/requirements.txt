@@ -1,0 +1,5 @@
+# Pinned versions for the pentapod code and the MQTT skill server.
+paho-mqtt==2.2.0
+pyserial==3.5
+PyYAML==6.0.2
+smbus2==0.4.3

@@ -59,5 +59,90 @@ before each commit. Ask the user which they prefer.
 
 ## How to run
 
-_(Pi side: fill this in: install steps, how to start the robot program, dry-run vs live motors,
-where the secret file is expected.)_
+Rocky is a 5-legged robot: 10 LX-16A bus servos on a BusLinker (USB serial), plus a hobby
+servo claw on GPIO18. The skill server takes signed skills from the UNO Q over MQTT
+(`../CONTRACT.md`, v0.2) and runs them on the servos.
+
+### What's here
+
+| Folder | Contents |
+|---|---|
+| `pentapod/` | servo bus driver, config, motion limits, gaits (`gait.py`, `trot.py`), poses and moves |
+| `skillserver/` | the MQTT skill server: contract signing, safety gate, skills, claw, IMU |
+| `tools/` | hands-on scripts: scan, ID assignment, calibration, `pose`, `walk`, `trot`, `console`, `hobby_servo` |
+| `config/` | `robot.yaml` (geometry, poses, gait, claw), `servos.yaml` (calibrated limits), `skillserver*.yaml` |
+| `tests/` | offline tests (no servos, no broker needed) |
+| `deploy/` | systemd unit for running at boot |
+| `SKILLSERVER.md` | skill server details: topics, skills, safety |
+
+### Install (once)
+
+```bash
+cd final_project/robot_pi
+python3 -m venv --system-site-packages .venv   # system site packages for lgpio
+.venv/bin/pip install -r requirements.txt
+```
+
+Claw (hardware PWM on GPIO18, physical pin 12): add `dtoverlay=pwm,pin=18,func=2` to
+`/boot/firmware/config.txt` and reboot.
+
+### The secret key
+
+The skill server reads the shared HMAC key from `~/.config/rocky/skill_hmac.key`. It lives
+outside the repo, with mode 600 (`chmod 600 ~/.config/rocky/skill_hmac.key`). The path is set by
+`key_file` in `config/skillserver.yaml`. Get the key from the UNO Q side by hand. Never commit it,
+send it over MQTT, or paste it in chat.
+
+### Run
+
+Always power the servos (7.4 V supply) before plugging in the BusLinker USB.
+
+```bash
+# Tests (offline, nothing moves)
+.venv/bin/python -m unittest discover -s tests
+
+# Skill server, dry run: MQTT and the contract are real, servos are simulated
+.venv/bin/python -m skillserver --dry-run --config config/skillserver-test.yaml
+
+# Skill server, live motors, TEST topic base (ME193/q/Julian-test/)
+.venv/bin/python -m skillserver --config config/skillserver-test.yaml
+
+# Skill server, live motors, REAL topic base (ME193/q/Julian/), only with the real UNO Q
+.venv/bin/python -m skillserver
+```
+
+Stop the server with Ctrl+C. The first Ctrl+C runs the shutdown protocol: it opens the claw
+and moves the legs straight to stand. A second Ctrl+C aborts that motion.
+
+Manual tools (no MQTT):
+
+```bash
+.venv/bin/python -m tools.console [--dry-run]   # type skills by hand: stand; walk 1 4; claw close
+.venv/bin/python -m tools.pose                  # keyboard poses, wave, claw open/grip
+.venv/bin/python -m tools.trot --toward 1 --steps 0 --smooth --speed 45   # walk until Ctrl+C
+.venv/bin/python -m tools.trot --toward 1 --steps 4 --dry-run --plot     # plan and plot only
+.venv/bin/python -m tools.hobby_servo --hw     # move the claw servo by hand
+```
+
+Only run one program that uses the servo bus at a time. `tools.console` refuses to start while
+the skill server is running.
+
+### Dry run vs live
+
+- `--dry-run` uses a simulated servo bus and simulated claw: every skill is planned and
+  limit-checked, but nothing moves. Use it for every new skill and every MQTT test.
+- Live mode moves the robot. Every target is clamped to the calibrated limits in
+  `config/servos.yaml`, and joint speed is capped by `motion.max_speed_dps` in `robot.yaml`. If
+  the bus voltage is low, motion skills are rejected.
+
+### Start at boot (optional)
+
+`deploy/rocky-skills.service` is a systemd unit. Edit its `WorkingDirectory` and `ExecStart`
+paths to match this folder, then:
+
+```bash
+sudo cp deploy/rocky-skills.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rocky-skills      # stop: sudo systemctl stop rocky-skills
+journalctl -u rocky-skills -f                 # logs
+```

@@ -13,3 +13,8 @@ __pycache__/
 venv/
 *.log
 .pytest_cache/
+
+# runtime logs written by the skill server and tests
+logs/
+*.jsonl
+plots/

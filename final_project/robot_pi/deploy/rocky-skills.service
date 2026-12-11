@@ -1,0 +1,32 @@
+# systemd unit for the MQTT skill server.
+# Install (asks for sudo):
+#   sudo cp deploy/rocky-skills.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now rocky-skills
+# DRY-RUN by default. To drive the real servos, change ROCKY_DRY_RUN to 0, then
+#   sudo systemctl daemon-reload && sudo systemctl restart rocky-skills
+
+[Unit]
+Description=Rocky pentapod MQTT skill server
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=rocky
+Group=rocky
+SupplementaryGroups=dialout i2c
+WorkingDirectory=/home/rocky/3DPrintRobotics
+Environment=ROCKY_DRY_RUN=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/rocky/3DPrintRobotics/.venv/bin/python -m skillserver
+# The servos hold their last position by themselves, so a crash never drops the robot.
+Restart=always
+RestartSec=2
+WatchdogSec=5
+NotifyAccess=main
+TimeoutStopSec=20   # shutdown moves: claw open + legs to zero
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,88 @@
+# Pentapod robot configuration (hand-edited).
+# The servo map and limits live in servos.yaml, which the tools generate.
+
+serial:
+  # Stable path for the BusLinker 2.5 (CH340); survives other USB devices being added.
+  port: /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+  baudrate: 115200
+
+legs:
+  # Axisymmetric body: leg 1 is marked with tape and defines 0 deg.
+  # Legs are numbered counter-clockwise viewed from above.
+  count: 5
+  angle_deg: {1: 0, 2: 72, 3: 144, 4: 216, 5: 288}
+  # Servo IDs: leg * 10 + 1 = swing (horizontal, on chassis), leg * 10 + 2 = lift.
+  # Legs with a dead lift servo that are mechanically locked at standing height.
+  # They carry weight but can't lift (the gait slides them instead). Remove the
+  # leg from this list once its servo is replaced and re-enabled.
+  braced: []
+
+geometry_mm:
+  center_to_shoulder: 130
+  thigh: 200
+  shin: 200
+
+motion:
+  max_speed_dps: 30      # speed cap for every joint (deg/s). Slow and safe.
+  min_move_ms: 300
+  # Rest swing angle, deg counter-clockwise from "pointing straight out".
+  # A number = same for every leg (keeps the feet a regular pentagon).
+  # "mid" = middle of each leg's calibrated range. Or a per-leg map {1: 30, ...}.
+  swing_rest_deg: 30
+
+poses:
+  # swing: deg relative to the rest angle above.
+  # lift: deg from thigh level, + = thigh up. Foot depth below shoulder =
+  #       shin - thigh*sin(lift):  -25 -> 285 mm,  0 -> 200 mm,  +20 -> 132 mm
+  zero:  {swing: 0, lift: 0}
+  stand: {swing: 0, lift: -35}   # was -25 (285 mm); -35 = 315 mm tall, 3.6 deg inside leg 3's limit
+  sit:   {swing: 0, lift: 20}
+  leg_raise_deg: 30      # how far one leg raises above its current lift angle
+
+gait:
+  # Wave gait: one leg in the air at a time. All overridable from the command line.
+  direction_deg: 0       # walking heading, deg CCW from leg 1 (0 = toward leg 1)
+  stride_mm: 80          # body travel per full cycle (every leg steps once)
+  step_height_deg: 20    # thigh raise while a foot is in the air (20 -> ~65 mm clearance)
+  phase_ms: 600          # duration of each lift / swing / lower / body-shift move
+  leg_order: [1, 2, 3, 4, 5]
+  min_margin_mm: 30      # refuse any step whose balance margin is below this
+  com_offset_mm: [0, 0]  # centre of mass offset from body centre (x toward leg 1)
+
+trot:
+  # Balance-leg trot (pentapod/trot.py, tools/trot.py, skill `walk`): walk toward
+  # one leg, which skids along as a balance leg; the other four step in diagonal
+  # pairs. Anything not set here comes from gait: above.
+  stride_mm: 40          # body travel per step (one pair swing). Start small.
+  step_height_deg: 20
+  phase_ms: 600
+  min_margin_mm: 30
+  # Smooth mode (tools/trot.py --smooth): joint speed cap while walking, deg/s.
+  # Same as motion.max_speed_dps until a faster value is agreed and tested.
+  max_speed_dps: 30
+  # Which trot the `walk` skill uses: "steps" (separate up / swing / down moves,
+  # tested on the floor) or "smooth" (streamed sine arcs; switch once tested).
+  skill_mode: steps
+
+claw:
+  # Soft claw on a hobby servo: signal on GPIO18 (physical pin 12), its own supply,
+  # grounds joined. Needs "dtoverlay=pwm,pin=18,func=2" in /boot/firmware/config.txt.
+  # Scale as in tools/hobby_servo.py: 0..range_deg = min_us..max_us.
+  enabled: true
+  pwmchip: 0
+  channel: 0
+  min_us: 1000
+  max_us: 2000
+  range_deg: 90
+  open_deg: 90
+  closed_deg: 0
+  speed_dps: 60
+
+power:
+  # LX-16A is rated 6.0-8.4 V. The DC-DC holds ~7.7 V, so sag means the
+  # converter's current limit is hit or the battery is going flat.
+  servo_vin_min_write_mv: 6000   # refuse ID/limit writes below this
+  servo_vin_warn_mv: 6800
+  servo_vin_crit_mv: 6200
+  servo_temp_warn_c: 55
+  servo_temp_crit_c: 65
