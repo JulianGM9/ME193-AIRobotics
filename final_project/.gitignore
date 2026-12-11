@@ -1,0 +1,5 @@
+# the robot shared secret: never commit
+board/llmagent/python/secrets/
+
+# test runner cache
+.pytest_cache/

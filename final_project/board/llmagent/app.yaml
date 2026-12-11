@@ -1,0 +1,7 @@
+name: LLM Agent
+description: "Offline LLM command agent: MQTT commands -> grammar-constrained, validated skill plans -> LED matrix (ME193 final)"
+icon: 🤖
+ports: []
+bricks:
+  - arduino:llm:
+      model: llamacpp:Qwen3.5-0.8B-Q4_0

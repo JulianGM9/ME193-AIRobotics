@@ -1,0 +1,5 @@
+name: IMU Test
+description: "LSM6DSOX + LIS3MDL check: I2C scan, chip IDs, live readings"
+ports: []
+bricks: []
+icon: 🧪
