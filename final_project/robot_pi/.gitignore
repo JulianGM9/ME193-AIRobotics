@@ -1,0 +1,15 @@
+# The shared HMAC secret and anything like it: NEVER commit
+secrets/
+*robot_key*
+*.key
+*.pem
+.env
+*.env
+
+# Python / runtime clutter
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.log
+.pytest_cache/
