@@ -64,7 +64,8 @@ What happens to one command, for example `stand up, wave leg 1 three times, then
 |---|---|
 | `matrix_text`, `matrix_flash`, `countdown`, `matrix_clear` | `stand`, `sit` |
 | `mqtt_reply`, `get_status`, `board_info`, `weather` | `walk` (toward leg 1–5, 1–10 steps) |
-| `wait`, `stop`, `robot_imu` (the robot's tilt sensor) | `wave` (leg 1–5, 1–5 shakes), `get_state` |
+| `wait`, `stop`, `robot_imu` (the robot's tilt sensor) | `wave` (leg 1–5, 1–5 shakes), `claw` (open / close) |
+| | `get_state`, `read_imu` |
 
 The robot **describes its own abilities**. When the Pi connects, it publishes its skill list, and the
 planner uses whatever is there. Adding a new move, such as `wave`, needs no change on the UNO Q.
@@ -75,8 +76,8 @@ planner uses whatever is there. Adding a new move, such as `wave`, needs no chan
 - Robot settings that are out of range are **refused, never quietly adjusted**.
 - Every robot command is **signed**, so the robot ignores anything that doesn't come from the board.
   The shared key is never committed or sent over MQTT.
-- The board sends the robot a signed **heartbeat** every second. If the heartbeat stops, the robot
-  stops on its own.
+- The board sends the robot a signed **heartbeat** every second. If the robot is moving and gets no
+  heartbeat for 3 s, it stops on its own.
 - An **emergency stop** (the GUI's STOP ROBOT button, or saying "stop") freezes the robot in place and
   stays in effect until someone resumes it.
 - Plans are limited to 6 steps and 3 minutes of robot motion. Commands are rate-limited and
@@ -125,7 +126,7 @@ project. Its sections:
 |---|---|
 | [`board/llmagent/`](board/llmagent/) | The UNO Q app: `python/agent/` (planner, prompt, validator, skills, robot link, signing) and `sketch/` (the microcontroller's LED matrix code) |
 | [`tools/`](tools/) | Laptop programs: `gui.py`, `chat.py`, `voice.py`, `mq.py` (MQTT test client), `mock_robot.py`, and the benchmarking scripts |
-| [`robot_pi/`](robot_pi/) | The Raspberry Pi's robot code |
+| [`robot_pi/`](robot_pi/) | The Raspberry Pi's robot code: servo driver and gaits (`pentapod/`), the MQTT skill server (`skillserver/`), calibration tools. See its [README](robot_pi/README.md) |
 | [`tests/`](tests/) | Offline tests (`pytest`) and the benchmark command sets |
 | [`results/`](results/) | Raw benchmark results for each stage |
 | [`docs/`](docs/) | Measurements, figures, and the prompts handed to the Pi side |
