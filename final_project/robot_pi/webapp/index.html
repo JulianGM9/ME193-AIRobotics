@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rocky">
+<meta name="theme-color" content="#dfe6e3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121b19" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l14 10-5 17H7L2 12z' fill='%23f2c200'/%3E%3C/svg%3E">
+<title>Drive Rocky</title>
+<style>
+/* Yellow = the tape on leg 1: it marks "where Rocky is going" and nothing else. */
+:root {
+  --bg: #dfe6e3; --panel: #f3f6f5; --ink: #15201d; --soft: #52625d; --line: #b9c6c1;
+  --pick: #f3f6f5; --pad: #1c2a27; --pad-line: #40544e; --leg: #a9bab4; --body: #e9efed;
+  --tape: #f2c200; --stop: #c62f1c; --stop-ink: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121b19; --panel: #1d2926; --ink: #e8efec; --soft: #9db0aa; --line: #364742;
+    --pick: #5f7a72; --pad: #0a110f; --pad-line: #33443f;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 500 16px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid var(--tape); outline-offset: 2px; }
+
+main {
+  height: 100vh; height: 100dvh; max-width: 480px; margin: 0 auto;
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  display: grid; gap: 12px;
+  grid-template: "head" auto "pad" minmax(0, 1fr) "ctl" auto / minmax(0, 1fr);
+}
+
+/* header */
+header { grid-area: head; }
+#state { margin: 0; font-size: 28px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; }
+#detail { margin: 3px 0 0; color: var(--soft); min-height: 1.35em; }
+#facts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 6px 0 0; font-size: 14px;
+         color: var(--soft); font-variant-numeric: tabular-nums; }
+#facts .warn { color: var(--stop); font-weight: 700; }
+#sim { color: var(--ink); font-weight: 700; }
+
+/* pad */
+#padbox { grid-area: pad; position: relative; min-height: 0; display: grid; place-items: center; }
+#pad { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible;
+       touch-action: none; /* here, not on #disc: ignored inside an SVG, and drags scroll */ }
+#disc { fill: var(--pad); cursor: grab; }
+#pad.drag #disc { cursor: grabbing; }
+.tick { stroke: var(--pad-line); stroke-width: 3; stroke-linecap: round; }
+.tick.on { stroke: var(--tape); stroke-width: 9; }
+.limb { stroke: var(--leg); stroke-width: 9; stroke-linecap: round; pointer-events: none; }
+.foot { fill: var(--leg); stroke: var(--pad); stroke-width: 3; pointer-events: none;
+        transition: r .12s; }
+.up .limb { stroke: var(--pad-line); }
+.up .foot { fill: var(--pad); stroke: var(--leg); r: 14px; }
+#hull { fill: var(--body); stroke: var(--body); stroke-width: 14; stroke-linejoin: round;
+        pointer-events: none; }
+#tape { stroke: var(--tape); stroke-width: 9; stroke-linecap: round; pointer-events: none; }
+.name { cursor: pointer; }
+.name circle.hit { fill: transparent; }
+.name circle.dot { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+.name text { font-size: 17px; font-weight: 700; fill: var(--ink); text-anchor: middle;
+             dominant-baseline: central; pointer-events: none; }
+.name.fwd circle.dot { fill: var(--ink); stroke: var(--ink); }
+.name.fwd text { fill: var(--bg); }
+#pad.idle .robot, #pad.idle .tick { opacity: .35; }
+#pad.idle #disc { cursor: default; }
+
+#sheet {
+  position: absolute; width: min(300px, 92%); padding: 18px; border-radius: 14px;
+  background: var(--panel); box-shadow: 0 10px 34px rgb(0 0 0 / .35); text-align: center;
+}
+#sheet p { margin: 0 0 14px; }
+#sheet input { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px;
+  border: 1.5px solid var(--line); background: var(--bg); text-align: center;
+  -webkit-user-select: text; user-select: text; }
+#go { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: var(--ink);
+      color: var(--bg); font-weight: 700; }
+
+/* controls */
+#ctl { grid-area: ctl; display: grid; gap: 12px; }
+.row { display: grid; grid-template-columns: 58px 1fr; align-items: center; }
+.row > span { color: var(--soft); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px;
+       border-radius: 12px; background: var(--line); }
+.seg button { min-height: 46px; border: 0; border-radius: 9px; background: transparent; }
+.seg button[aria-pressed=true] { background: var(--pick); font-weight: 700; }
+#freeze {
+  min-height: 74px; border: 0; border-radius: 14px; background: var(--stop); color: var(--stop-ink);
+  font-size: 24px; font-weight: 800; letter-spacing: -.01em; touch-action: none;
+}
+#freeze:active { filter: brightness(.85); }
+#park { justify-self: center; border: 0; background: none; color: var(--soft);
+        text-decoration: underline; text-underline-offset: 3px; padding: 6px 12px; }
+#keys { display: none; margin: 0; color: var(--soft); font-size: 14px; text-align: center; }
+@media (hover: hover) and (pointer: fine) { #keys { display: block; } }
+
+/* short phone: give the space to the pad */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  main { gap: 8px; }
+  #state { font-size: 24px; }
+  #facts { margin-top: 2px; }
+  #ctl { gap: 8px; }
+  .seg button { min-height: 40px; }
+  #freeze { min-height: 60px; }
+  #park { padding: 0 12px; }
+}
+
+/* sideways phone, or a computer: stick on the left, buttons under the right thumb */
+@media (min-aspect-ratio: 1/1) {
+  main { max-width: 1040px; column-gap: 32px;
+    grid-template: "pad head" auto "pad ctl" 1fr / minmax(0, 1.25fr) minmax(250px, 1fr); }
+  #ctl { align-content: end; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 460px) {
+  main { row-gap: 6px; }
+  #state { font-size: 22px; }
+  #ctl { gap: 6px; }
+  .seg button { min-height: 38px; }
+  #freeze { min-height: 62px; }
+  #park { padding: 2px 12px; }
+  #keys { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .foot { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="state" role="status">Connecting</h1>
+    <p id="detail"></p>
+    <p id="facts"><span id="sim" hidden>Simulation, nothing moves</span><span id="volts"></span><span id="temp"></span></p>
+  </header>
+
+  <div id="padbox">
+    <svg id="pad" class="idle" viewBox="-200 -200 400 400" role="img"
+         aria-label="Joystick: drag Rocky's body the way you want to walk">
+      <circle id="disc" r="150"/>
+      <g id="ticks"></g>
+      <g class="robot"><g id="legs"></g><polygon id="hull"/><line id="tape"/></g>
+      <g id="names"></g>
+    </svg>
+    <form id="sheet" hidden>
+      <p id="sheetText"></p>
+      <input id="code" hidden autocomplete="off" autocapitalize="none" spellcheck="false"
+             placeholder="Access code" aria-label="Access code">
+      <button id="go"></button>
+    </form>
+  </div>
+
+  <div id="ctl">
+    <div class="row"><span>Claw</span>
+      <div class="seg"><button id="open">Open</button><button id="close">Close</button></div></div>
+    <div class="row"><span>Speed</span>
+      <div class="seg" id="speeds">
+        <button data-v="30">Slow</button><button data-v="45">Medium</button><button data-v="60">Fast</button></div></div>
+    <button id="freeze">Freeze</button>
+    <button id="park">Finish driving</button>
+    <p id="keys">Keys: WASD or arrows to walk, Space to freeze, O and C for the claw</p>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const LEGS = [1, 2, 3, 4, 5], legAngle = n => (n - 1) * 72;
+const norm = a => ((a + 180) % 360 + 360) % 360 - 180;
+const svg = (tag, cls, parent) => {
+  const e = document.createElementNS(NS, tag);
+  if (cls) e.setAttribute("class", cls);
+  return parent.appendChild(e);
+};
+const set = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); };
+
+// ---- state -----------------------------------------------------------------
+let code = decodeURIComponent(location.hash.slice(1));
+const me = Math.random().toString(36).slice(2);
+let seq = 0, st = null, online = false, badCode = false, misses = 0;
+let view = 0;              // heading that points up on the screen
+let heading = null;        // where we ask Rocky to go (null = nowhere)
+let knob = [0, 0];         // body offset on the pad, in svg units
+let freezing = false;
+
+const canDrive = () => online && st && ["standing", "walking", "claw"].includes(st.state);
+
+// ---- the pad: Rocky seen from above. The body is the joystick; the feet stay put.
+// Robot headings run counter-clockwise; up on the screen is `view`.
+const at = (h, r) => {
+  const a = (h - view) * Math.PI / 180;
+  return [-Math.sin(a) * r, -Math.cos(a) * r];
+};
+const DIRS = [...Array(10)].map((_, i) => i * 36);   // toward / away from each leg
+const ticks = DIRS.map(() => svg("line", "tick", $("ticks")));
+const legs = LEGS.map(() => {
+  const g = svg("g", "", $("legs"));
+  return { g, limb: svg("line", "limb", g), foot: svg("circle", "foot", g) };
+});
+const names = LEGS.map(n => {
+  const g = svg("g", "name", $("names"));
+  set(g, { role: "button", tabindex: 0, "aria-label": `Make leg ${n} forward` });
+  set(svg("circle", "hit", g), { r: 25 });
+  set(svg("circle", "dot", g), { r: 16 });
+  svg("text", "", g).textContent = n;
+  const pick = () => { if (heading === null) { view = legAngle(n); draw(); } };
+  g.addEventListener("click", pick);
+  g.addEventListener("keydown", e => { if (e.key === "Enter") pick(); });
+  return g;
+});
+
+function draw() {
+  DIRS.forEach((h, i) => {
+    const [x1, y1] = at(h, 136), [x2, y2] = at(h, 143);
+    set(ticks[i], { x1, y1, x2, y2 });
+    ticks[i].classList.toggle("on", heading !== null && Math.abs(norm(h - heading)) < 1);
+  });
+  const corners = LEGS.map(n => at(legAngle(n), 40).map((v, i) => v + knob[i]));
+  $("hull").setAttribute("points", corners.map(c => c.join()).join(" "));
+  const [ax, ay] = at(0, 22), [bx, by] = at(0, 38);
+  set($("tape"), { x1: ax + knob[0], y1: ay + knob[1], x2: bx + knob[0], y2: by + knob[1] });
+  LEGS.forEach((n, i) => {
+    // At rest every leg sweeps 30 deg, which puts the foot 17 deg round from its shoulder.
+    const [fx, fy] = at(legAngle(n) + 17, 114);
+    set(legs[i].limb, { x1: corners[i][0], y1: corners[i][1], x2: fx, y2: fy });
+    set(legs[i].foot, { cx: fx, cy: fy, r: 9 });
+    legs[i].g.setAttribute("class", st && st.lifted.includes(n) ? "up" : "");
+    const [x, y] = at(legAngle(n), 174);
+    names[i].setAttribute("transform", `translate(${x} ${y})`);
+    names[i].classList.toggle("fwd", norm(legAngle(n) - view) === 0);
+  });
+}
+
+// ---- joystick --------------------------------------------------------------
+const TRAVEL = 46, DEAD = 16;
+let finger = null, grab = [0, 0];
+const toSvg = e => {
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($("pad").getScreenCTM().inverse());
+  return [p.x, p.y];
+};
+function steer(x, y) {
+  const d = Math.hypot(x, y), k = d > TRAVEL ? TRAVEL / d : 1;
+  knob = [x * k, y * k];
+  if (d < DEAD) heading = null;
+  else {
+    const want = norm(Math.atan2(-x, -y) * 180 / Math.PI + view);
+    // Stay with the current direction until well into the next one: changing
+    // direction makes Rocky bring its feet home first.
+    if (heading === null || Math.abs(norm(want - heading)) > 25)
+      heading = norm(Math.round(want / 36) * 36);
+  }
+  draw(); poke();
+}
+function release() {
+  finger = null; heading = null; knob = [0, 0]; held.clear(); clearTimeout(chord);
+  $("pad").classList.remove("drag");
+  draw(); poke();
+}
+$("disc").addEventListener("pointerdown", e => {
+  if (finger !== null || !canDrive()) return;
+  finger = e.pointerId;
+  $("disc").setPointerCapture(finger);
+  $("pad").classList.add("drag");
+  const p = toSvg(e);
+  grab = Math.hypot(...p) < 55 ? p : [0, 0];   // grabbing the body doesn't move it
+  steer(p[0] - grab[0], p[1] - grab[1]);
+});
+$("disc").addEventListener("pointermove", e => {
+  if (e.pointerId !== finger) return;
+  const p = toSvg(e);
+  steer(p[0] - grab[0], p[1] - grab[1]);
+});
+for (const t of ["pointerup", "pointercancel", "lostpointercapture"])
+  $("disc").addEventListener(t, e => { if (e.pointerId === finger) release(); });
+addEventListener("blur", release);
+document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+// ---- keyboard --------------------------------------------------------------
+const held = new Set();
+const KEY = { w: "U", arrowup: "U", s: "D", arrowdown: "D", a: "L", arrowleft: "L", d: "R", arrowright: "R" };
+const COMBO = { U: 0, D: 180, L: 72, R: -72, LU: 36, RU: -36, DL: 144, DR: -144 };
+let chord = 0;
+function keysChanged() {
+  const h = COMBO[[...held].sort((a, b) => "DLRU".indexOf(a) - "DLRU".indexOf(b)).join("")];
+  heading = h === undefined || !canDrive() ? null : norm(h + view);
+  knob = heading === null ? [0, 0] : at(heading, TRAVEL);
+  draw(); poke();
+}
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); if (!e.repeat) freeze(); return; }
+  if (KEY[k]) {
+    e.preventDefault();
+    if (finger === null && !e.repeat) { held.add(KEY[k]);
+      // Wait a moment for the second key of a diagonal, or Rocky sets off the wrong way.
+      clearTimeout(chord); chord = setTimeout(keysChanged, 70);
+    }
+  } else if (!e.repeat && (k === "o" || k === "c")) claw(k === "o" ? "open" : "close");
+});
+addEventListener("keyup", e => {
+  const k = KEY[e.key.toLowerCase()];
+  if (k && held.delete(k) && finger === null) { clearTimeout(chord); keysChanged(); }
+});
+
+// ---- talking to Rocky ------------------------------------------------------
+async function post(path, body, ms = 1000) {
+  const r = await fetch(path, {
+    method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
+    headers: { "Content-Type": "application/json", "X-Rocky-Code": code },
+  });
+  if (r.status === 401) { badCode = true; render(); throw new Error("code"); }
+  const out = await r.json();
+  if (!r.ok) throw new Error(out.error);
+  return out;
+}
+let wake = null;
+const poke = () => { if (wake) wake(); };      // send a change at once
+const pause = ms => new Promise(ok => {
+  const t = setTimeout(ok, ms);
+  wake = () => { clearTimeout(t); ok(); };
+});
+async function loop() {
+  for (;;) {
+    if (badCode || !code) { badCode = true; render(); await pause(500); continue; }
+    const sent = heading;
+    try {
+      st = await post("/api/control", { id: me, seq: seq++, heading });
+      online = true; misses = 0;
+    } catch {
+      if (++misses >= 2) online = false;
+    }
+    if (heading !== null && !canDrive()) release();
+    render();
+    if (sent === heading) await pause(heading !== null ? 120 : online ? 250 : 700);
+  }
+}
+async function act(action, value) {
+  try { st = { ...st, ...await post("/api/do", { action, value }) }; render(); } catch { }
+}
+function claw(v) { if (canDrive()) { release(); act("claw", v); } }
+async function freeze() {
+  if (!st || ["off", "frozen"].includes(st.state) || freezing) return;
+  freezing = true; release(); render();
+  for (let i = 0; i < 40 && st.state !== "frozen" && st.state !== "off"; i++) {   // until confirmed
+    await act("freeze");
+    await new Promise(ok => setTimeout(ok, 100));
+  }
+  freezing = false; render();
+}
+$("freeze").addEventListener("pointerdown", freeze);
+$("freeze").addEventListener("click", freeze);          // keyboard / screen reader
+$("open").onclick = () => claw("open");
+$("close").onclick = () => claw("close");
+$("park").onclick = () => { release(); act("park"); };
+for (const b of $("speeds").children) b.onclick = () => act("speed", +b.dataset.v);
+$("sheet").onsubmit = e => {
+  e.preventDefault();
+  if (badCode) {
+    code = $("code").value.trim();
+    location.hash = encodeURIComponent(code);
+    badCode = !code;
+    poke(); render();
+  } else act(st.state === "frozen" ? "reset" : "start");
+};
+addEventListener("hashchange", () => { code = decodeURIComponent(location.hash.slice(1)); badCode = !code; poke(); });
+
+// ---- what it says ----------------------------------------------------------
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const setText = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+function words() {
+  if (badCode) return ["Enter the code", "It's printed where the app was started."];
+  if (!online) return st ? ["Connection lost", "Rocky stops by itself. Trying to reconnect."] : ["Connecting", ""];
+  if (freezing) return ["Freezing", ""];
+  switch (st.state) {
+    case "off": return ["Ready when you are", "Rocky isn't taking commands yet."];
+    case "starting": return ["Standing up", ""];
+    case "standing": return ["Standing", st.busy ? "Someone else is driving." : "Drag Rocky's body to walk."];
+    case "walking":
+      if (st.stopping) return ["Stopping", "Finishing the step and bringing the feet home."];
+      return ["Walking", st.busy ? "Someone else is driving." : cap(st.direction)];
+    case "claw": return ["Moving the claw", heading !== null ? "It closes before walking." : ""];
+    case "frozen": return ["Frozen", st.reason === "freeze" ? "Holding still." : cap(st.reason)];
+  }
+  return [st.state, ""];
+}
+function render() {
+  const [a, b] = words();
+  setText("state", a); setText("detail", b);
+  const ok = canDrive(), s = online ? st : null;
+  $("pad").classList.toggle("idle", !ok);
+  $("sim").hidden = !(st && st.dry_run);
+  const v = s && s.servo_v_min, t = s && s.servo_temp_max;
+  setText("volts", v ? `Servo supply ${v.toFixed(1)} V` : "");
+  $("volts").className = v && v < 6.8 ? "warn" : "";
+  setText("temp", t ? `Hottest servo ${t} °C` : "");
+  $("temp").className = t >= 55 ? "warn" : "";
+  $("open").disabled = $("close").disabled = !ok || !st.claw;
+  $("open").setAttribute("aria-pressed", !!s && s.claw === "open");
+  $("close").setAttribute("aria-pressed", !!s && s.claw === "closed");
+  for (const b of $("speeds").children) {
+    b.disabled = !s;
+    b.setAttribute("aria-pressed", !!s && s.speed === +b.dataset.v);
+  }
+  $("freeze").disabled = !st || st.state === "off" || st.state === "frozen";
+  $("park").disabled = !ok;
+
+  const frozen = s && s.state === "frozen", off = s && s.state === "off";
+  $("sheet").hidden = !(badCode || frozen || off);
+  $("code").hidden = !badCode;
+  setText("sheetText", badCode ? "This keeps other people on the Wi-Fi from driving Rocky."
+    : frozen ? "Check that the legs are clear. Rocky will lower any raised feet, then stand."
+    : "Clear the floor around Rocky first. It will stand up.");
+  setText("go", badCode ? "Connect" : frozen ? "Stand again" : "Stand up");
+  draw();
+}
+draw(); render(); loop();
+</script>
+</body>
+</html>

@@ -34,7 +34,7 @@ from pentapod import config
 from pentapod.gait import GaitError
 from pentapod.motion import Robot
 from skillserver.claw import close_before_walking
-from pentapod.trot import TrotGait, TrotState, trot_params
+from pentapod.trot import TrotGait, TrotState, Watch, trot_params
 
 PLOT_OUT = config.ROOT / "plots" / "trot_plan.html"
 TEMPLATE = Path(__file__).with_name("gait_plot_template.html")
@@ -214,43 +214,6 @@ def describe_smooth(gait: TrotGait, steps: int, speed: float, base_cap: float) -
         print(f"REFUSING: '{bad}' would go below {gait.p.min_margin_mm:.0f} mm margin.")
         return False
     return True
-
-
-class Watch:
-    """Rolling health check: one servo's voltage + temperature per call (~7 ms)."""
-
-    def __init__(self, robot: Robot):
-        self.r = robot
-        self.sids = [j.sid for j in robot.enabled()]
-        self.i = 0
-        self.fails = 0
-        self.vin: dict[int, int] = {}
-        self.temp: dict[int, int] = {}
-
-    def __call__(self) -> None:
-        sid = self.sids[self.i % len(self.sids)]
-        self.i += 1
-        try:
-            self.vin[sid] = self.r.bus.read_vin_mv(sid)
-            self.temp[sid] = self.r.bus.read_temp_c(sid)
-            self.fails = 0
-        except Exception:  # noqa: BLE001
-            self.fails += 1
-            if self.fails >= 10:
-                raise GaitError("servo bus stopped answering") from None
-            return
-        if self.vin[sid] < self.r.vin_crit:
-            raise GaitError(f"servo {sid} supply {self.vin[sid] / 1000:.2f} V is critically low")
-        if self.temp[sid] >= self.r.temp_crit:
-            raise GaitError(f"servo {sid} is at {self.temp[sid]} C")
-
-    def line(self) -> str:
-        if not self.vin:
-            return "  (no health readings yet)"
-        v, t = min(self.vin.values()), max(self.temp.values())
-        warn = ("  ! WARM" if t >= self.r.temp_warn else "") + \
-               ("  ! LOW VOLTAGE" if v < self.r.vin_warn else "")
-        return f"  supply {v / 1000:.2f} V, hottest {t} C{warn}"
 
 
 def run_smooth(robot: Robot, gait: TrotGait, a, speed: float, forever: bool,

@@ -67,9 +67,10 @@ servo claw on GPIO18. The skill server takes signed skills from the UNO Q over M
 
 | Folder | Contents |
 |---|---|
-| `pentapod/` | servo bus driver, config, motion limits, gaits (`gait.py`, `trot.py`), poses and moves |
+| `pentapod/` | servo bus driver, config, motion limits, gaits (`gait.py`, `trot.py`), live driving (`drive.py`), poses and moves |
 | `skillserver/` | the MQTT skill server: contract signing, safety gate, skills, claw, IMU |
-| `tools/` | hands-on scripts: scan, ID assignment, calibration, `pose`, `walk`, `trot`, `console`, `hobby_servo` |
+| `webapp/` | driving app: a web page with a joystick, for a phone or computer (`python -m webapp`) |
+| `tools/` | hands-on scripts: scan, ID assignment, calibration, `pose`, `walk`, `trot`, `drive` (keyboard), `console`, `hobby_servo` |
 | `config/` | `robot.yaml` (geometry, poses, gait, claw), `servos.yaml` (calibrated limits), `skillserver*.yaml` |
 | `tests/` | offline tests (no servos, no broker needed) |
 | `deploy/` | systemd unit for running at boot |
@@ -119,10 +120,21 @@ Manual tools (no MQTT):
 ```bash
 .venv/bin/python -m tools.console [--dry-run]   # type skills by hand: stand; walk 1 4; claw close
 .venv/bin/python -m tools.pose                  # keyboard poses, wave, claw open/grip
+.venv/bin/python -m tools.drive [--dry-run]     # drive with the keyboard: hold WASD / arrows, O / C = claw
 .venv/bin/python -m tools.trot --toward 1 --steps 0 --smooth --speed 45   # walk until Ctrl+C
 .venv/bin/python -m tools.trot --toward 1 --steps 4 --dry-run --plot     # plan and plot only
 .venv/bin/python -m tools.hobby_servo --hw     # move the claw servo by hand
 ```
+
+Driving app (phone or computer on the same Wi-Fi):
+
+```bash
+.venv/bin/python -m webapp --dry-run            # try it, nothing moves
+.venv/bin/python -m webapp                      # real robot
+```
+
+Open the address it prints. The part after `#` is the access code, kept in
+`~/.config/rocky/app_code`: anyone who has it can drive the robot, so never commit it.
 
 Only run one program that uses the servo bus at a time. `tools.console` refuses to start while
 the skill server is running.
