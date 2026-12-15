@@ -18,3 +18,11 @@ venv/
 logs/
 *.jsonl
 plots/
+
+# local-only files on the Pi (not shared)
+.vscode/
+*.bak
+hello.py
+.lgd-nfy*
+# link to ../CONTRACT.md so code/docs that say "CONTRACT.md" resolve; the real file is shared
+/CONTRACT.md
