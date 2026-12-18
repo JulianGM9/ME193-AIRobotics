@@ -1,0 +1,73 @@
+servos:
+  11:
+    leg: 1
+    joint: swing
+    min: 362
+    max: 804
+    zero: 743
+    direction: -1
+  12:
+    leg: 1
+    joint: lift
+    min: 0
+    max: 348
+    zero: 158
+    direction: -1
+  21:
+    leg: 2
+    joint: swing
+    min: 113
+    max: 645
+    zero: 516
+    direction: -1
+  22:
+    leg: 2
+    joint: lift
+    min: 613
+    max: 994
+    zero: 778
+    direction: -1
+  31:
+    leg: 3
+    joint: swing
+    min: 301
+    max: 726
+    zero: 652
+    direction: -1
+  32:
+    leg: 3
+    joint: lift
+    min: 1
+    max: 399
+    zero: 238
+    direction: -1
+  41:
+    leg: 4
+    joint: swing
+    min: 0
+    max: 331
+    zero: 272
+    direction: -1
+  42:
+    leg: 4
+    joint: lift
+    min: 281
+    max: 653
+    zero: 457
+    direction: -1
+    disabled: true
+    note: '2026-11-17: does not move; replace. Calibration values kept.'
+  51:
+    leg: 5
+    joint: swing
+    min: 211
+    max: 813
+    zero: 505
+    direction: -1
+  52:
+    leg: 5
+    joint: lift
+    min: 0
+    max: 350
+    zero: 146
+    direction: -1

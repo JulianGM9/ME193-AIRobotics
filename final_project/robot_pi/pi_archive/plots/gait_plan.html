@@ -1,0 +1,320 @@
+<title>Wave Gait Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one column report. Header, then one figure (timeline strip + swing chart
+   + lift chart sharing a single time axis), then notes and a table view. */
+:root {
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --ring: rgba(11, 11, 11, 0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4;
+  --on-s4: #0b0b0b;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+    --on-s4: #ffffff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255, 255, 255, 0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181;
+  --on-s4: #ffffff;
+  color-scheme: dark;
+}
+body { background: var(--page); color: var(--ink); font-family: var(--font); }
+.wrap {
+  max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; text-wrap: balance; letter-spacing: -0.01em; }
+.sub { color: var(--ink-2); margin: 0; max-width: 72ch; line-height: 1.55; }
+.params { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 14px 0 0; padding: 0; list-style: none;
+  font-size: 13px; color: var(--ink-2); }
+.params b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); align-items: center; margin-bottom: 8px; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.key i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; }
+.key i.dash { background: none !important; border-top: 2px dashed var(--muted); height: 0; }
+.scroll { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 680px; height: auto; font-family: var(--font); }
+svg:focus-visible { outline: 2px solid var(--s1); outline-offset: 4px; border-radius: 4px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.notes h2 { font-size: 14px; margin: 0 0 4px; }
+.notes p { margin: 0; color: var(--ink-2); line-height: 1.5; font-size: 14px; }
+details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+details summary:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 12px; white-space: nowrap; }
+th, td { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+td.l, th.l { text-align: left; }
+#tip {
+  position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--ring); border-radius: 8px; padding: 10px 12px; font-size: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); min-width: 210px;
+}
+#tip .h { font-weight: 600; margin-bottom: 2px; }
+#tip .m { color: var(--ink-2); margin-bottom: 6px; }
+#tip table { margin: 0; }
+#tip td, #tip th { padding: 1px 6px; border: 0; }
+#tip th { position: static; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.foot { color: var(--muted); font-size: 12px; margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Wave gait plan: joint angles over one walk</h1>
+    <p class="sub">Every servo angle the robot is commanded to reach, in order: shuffle the feet
+      into their staggered start spots, walk, then bring each foot home. One foot is in the air at a time.
+      Hover the chart for exact values.</p>
+    <ul class="params" id="params"></ul>
+  </header>
+
+  <section class="card" aria-label="Joint angle chart">
+    <div class="legend" id="legend"></div>
+    <div class="scroll"><svg id="chart" role="img" tabindex="0"
+      aria-label="Swing and lift angles of legs 1 to 5 over time. Use left and right arrow keys to step through moves."></svg></div>
+  </section>
+
+  <section class="notes">
+    <div class="card"><h2>Lift: the tall bumps</h2><p id="n1"></p></div>
+    <div class="card"><h2>Swing: the sawtooth</h2>
+      <p>A sharp jump forward is a foot in the air moving ahead. The slow steps back are body shifts: every planted
+        foot moves back a little at once, which pushes the body forward.</p></div>
+    <div class="card"><h2 id="n3h"></h2><p id="n3"></p></div>
+  </section>
+
+  <details class="card">
+    <summary>Table view: angles at the end of every move</summary>
+    <div class="scroll"><table id="table"></table></div>
+  </details>
+
+  <p class="foot">Generated by tools/plot_gait.py from config/robot.yaml. These are commanded angles from
+    the gait planner (with the same limit clamping and move timing as the robot), not measured servo positions.
+    Swing is measured from each leg's rest angle, + = counter-clockwise viewed from above. Lift is measured from
+    thigh level, + = up.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = {"params": {"stride": 80, "heading": 0, "height": 20, "phase_ms": 600, "order": [1, 2, 3, 4, 5], "stand_lift": -25, "rest": 30.0, "braced": [4], "speed": 30, "cycles": 1}, "points": [{"t": 0.0, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 0.663, "1s": 0.0, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 0.763, "1s": 0.0, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 1.363, "1s": 7.68, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 1.463, "1s": 7.68, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 2.126, "1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 2.226, "1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 2.889, "1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 2.989, "1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 3.589, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 3.689, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 4.352, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 4.452, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 5.115, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 5.215, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 5.815, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 5.915, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 6.578, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 6.678, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 7.278, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 7.378, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 8.041, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -5.04}, {"t": 8.141, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -5.04}, {"t": 8.741, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -5.04}, {"t": 8.841, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -5.04}, {"t": 9.504, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 9.604, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 10.267, "1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 10.367, "1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 10.967, "1s": -5.28, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 11.067, "1s": -5.28, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 11.73, "1s": -5.28, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 11.83, "1s": -5.28, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 12.43, "1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 12.53, "1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 13.193, "1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 13.293, "1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 14.109, "1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 14.209, "1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 14.872, "1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 14.972, "1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}, {"t": 15.572, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 15.672, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 16.335, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 16.435, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 17.035, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 17.135, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 17.798, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 17.898, "1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}, {"t": 18.498, "1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": -10.56, "4l": -25, "5s": -5.52, "5l": -24.96}, {"t": 18.598, "1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": -10.56, "4l": -25, "5s": -5.52, "5l": -24.96}, {"t": 19.366, "1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": 12.48, "4l": -25, "5s": -5.52, "5l": -24.96}, {"t": 19.466, "1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": 12.48, "4l": -25, "5s": -5.52, "5l": -24.96}, {"t": 20.066, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -24.96}, {"t": 20.166, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -24.96}, {"t": 20.829, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -5.04}, {"t": 20.929, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -5.04}, {"t": 21.529, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -5.04}, {"t": 21.629, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -5.04}, {"t": 22.292, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -24.96}, {"t": 22.392, "1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -24.96}, {"t": 22.992, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 23.092, "1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 23.755, "1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 23.855, "1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 24.455, "1s": 0.0, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 24.555, "1s": 0.0, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 25.218, "1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 25.318, "1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 25.981, "1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 26.081, "1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 26.681, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 26.781, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 27.444, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 27.544, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 28.207, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 28.307, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 28.907, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 29.007, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 29.67, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 29.77, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 30.37, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 30.47, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -24.96}, {"t": 31.133, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -5.04}, {"t": 31.233, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -5.04}, {"t": 31.833, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -5.04}, {"t": 31.933, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -5.04}, {"t": 32.596, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}, {"t": 32.696, "1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}], "moves": [{"t0": 0.0, "t1": 0.763, "label": "leg 1 up", "lifted": 1, "seg": "Stagger feet", "margin": 93, "end": {"1s": 0.0, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 0.763, "t1": 1.463, "label": "leg 1 forward", "lifted": 1, "seg": "Stagger feet", "margin": 93, "end": {"1s": 7.68, "1l": -5.04, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 1.463, "t1": 2.226, "label": "leg 1 down", "lifted": null, "seg": "Stagger feet", "margin": 234, "end": {"1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 2.226, "t1": 2.989, "label": "leg 2 up", "lifted": 2, "seg": "Stagger feet", "margin": 103, "end": {"1s": 7.68, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 2.989, "t1": 3.689, "label": "leg 2 forward", "lifted": 2, "seg": "Stagger feet", "margin": 103, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 3.689, "t1": 4.452, "label": "leg 2 down", "lifted": null, "seg": "Stagger feet", "margin": 234, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 4.452, "t1": 5.215, "label": "leg 3 up", "lifted": 3, "seg": "Stagger feet", "margin": 103, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 5.215, "t1": 5.915, "label": "leg 3 forward", "lifted": 3, "seg": "Stagger feet", "margin": 103, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 5.915, "t1": 6.678, "label": "leg 3 down", "lifted": null, "seg": "Stagger feet", "margin": 234, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 6.678, "t1": 7.378, "label": "leg 4 slide (braced, can't lift)", "lifted": null, "seg": "Stagger feet", "margin": 234, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -24.96}}, {"t0": 7.378, "t1": 8.141, "label": "leg 5 up", "lifted": 5, "seg": "Stagger feet", "margin": 84, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 0.0, "5l": -5.04}}, {"t0": 8.141, "t1": 8.841, "label": "leg 5 forward", "lifted": 5, "seg": "Stagger feet", "margin": 84, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -5.04}}, {"t0": 8.841, "t1": 9.604, "label": "leg 5 down", "lifted": null, "seg": "Stagger feet", "margin": 237, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 9.604, "t1": 10.367, "label": "leg 1 up", "lifted": 1, "seg": "Walking cycle", "margin": 88, "end": {"1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 10.367, "t1": 11.067, "label": "leg 1 forward", "lifted": 1, "seg": "Walking cycle", "margin": 88, "end": {"1s": -5.28, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 11.067, "t1": 11.83, "label": "leg 1 down", "lifted": null, "seg": "Walking cycle", "margin": 231, "end": {"1s": -5.28, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 11.83, "t1": 12.53, "label": "body shift", "lifted": null, "seg": "Walking cycle", "margin": 226, "end": {"1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}}, {"t0": 12.53, "t1": 13.293, "label": "leg 2 up", "lifted": 2, "seg": "Walking cycle", "margin": 87, "end": {"1s": -3.36, "1l": -24.96, "2s": 11.76, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}}, {"t0": 13.293, "t1": 14.209, "label": "leg 2 forward", "lifted": 2, "seg": "Walking cycle", "margin": 87, "end": {"1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -5.04, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}}, {"t0": 14.209, "t1": 14.972, "label": "leg 2 down", "lifted": null, "seg": "Walking cycle", "margin": 233, "end": {"1s": -3.36, "1l": -24.96, "2s": -12.72, "2l": -24.96, "3s": 0.72, "3l": -24.96, "4s": -2.16, "4l": -25, "5s": 1.68, "5l": -24.96}}, {"t0": 14.972, "t1": 15.672, "label": "body shift", "lifted": null, "seg": "Walking cycle", "margin": 237, "end": {"1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}}, {"t0": 15.672, "t1": 16.435, "label": "leg 3 up", "lifted": 3, "seg": "Walking cycle", "margin": 93, "end": {"1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": 1.2, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}}, {"t0": 16.435, "t1": 17.135, "label": "leg 3 forward", "lifted": 3, "seg": "Walking cycle", "margin": 93, "end": {"1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -5.04, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}}, {"t0": 17.135, "t1": 17.898, "label": "leg 3 down", "lifted": null, "seg": "Walking cycle", "margin": 240, "end": {"1s": -1.2, "1l": -24.96, "2s": -7.68, "2l": -24.96, "3s": -1.68, "3l": -24.96, "4s": -6.48, "4l": -25, "5s": -1.68, "5l": -24.96}}, {"t0": 17.898, "t1": 18.598, "label": "body shift", "lifted": null, "seg": "Walking cycle", "margin": 238, "end": {"1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": -10.56, "4l": -25, "5s": -5.52, "5l": -24.96}}, {"t0": 18.598, "t1": 19.466, "label": "leg 4 slide (braced, can't lift)", "lifted": null, "seg": "Walking cycle", "margin": 227, "end": {"1s": 1.2, "1l": -24.96, "2s": -2.4, "2l": -24.96, "3s": -0.96, "3l": -24.96, "4s": 12.48, "4l": -25, "5s": -5.52, "5l": -24.96}}, {"t0": 19.466, "t1": 20.166, "label": "body shift", "lifted": null, "seg": "Walking cycle", "margin": 231, "end": {"1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -24.96}}, {"t0": 20.166, "t1": 20.929, "label": "leg 5 up", "lifted": 5, "seg": "Walking cycle", "margin": 96, "end": {"1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": -10.08, "5l": -5.04}}, {"t0": 20.929, "t1": 21.629, "label": "leg 5 forward", "lifted": 5, "seg": "Walking cycle", "margin": 96, "end": {"1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -5.04}}, {"t0": 21.629, "t1": 22.392, "label": "leg 5 down", "lifted": null, "seg": "Walking cycle", "margin": 234, "end": {"1s": 4.32, "1l": -24.96, "2s": 2.4, "2l": -24.96, "3s": -0.24, "3l": -24.96, "4s": 7.2, "4l": -25, "5s": 7.2, "5l": -24.96}}, {"t0": 22.392, "t1": 23.092, "label": "body shift", "lifted": null, "seg": "Walking cycle", "margin": 237, "end": {"1s": 7.68, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 23.092, "t1": 23.855, "label": "leg 1 up", "lifted": 1, "seg": "Feet home", "margin": 88, "end": {"1s": 7.68, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 23.855, "t1": 24.555, "label": "leg 1 forward", "lifted": 1, "seg": "Feet home", "margin": 88, "end": {"1s": 0.0, "1l": -5.04, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 24.555, "t1": 25.318, "label": "leg 1 down", "lifted": null, "seg": "Feet home", "margin": 235, "end": {"1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 25.318, "t1": 26.081, "label": "leg 2 up", "lifted": 2, "seg": "Feet home", "margin": 93, "end": {"1s": 0.0, "1l": -24.96, "2s": 7.2, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 26.081, "t1": 26.781, "label": "leg 2 forward", "lifted": 2, "seg": "Feet home", "margin": 93, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -5.04, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 26.781, "t1": 27.544, "label": "leg 2 down", "lifted": null, "seg": "Feet home", "margin": 239, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 27.544, "t1": 28.307, "label": "leg 3 up", "lifted": 3, "seg": "Feet home", "margin": 89, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.24, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 28.307, "t1": 29.007, "label": "leg 3 forward", "lifted": 3, "seg": "Feet home", "margin": 89, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -5.04, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 29.007, "t1": 29.77, "label": "leg 3 down", "lifted": null, "seg": "Feet home", "margin": 239, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 2.4, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 29.77, "t1": 30.47, "label": "leg 4 slide (braced, can't lift)", "lifted": null, "seg": "Feet home", "margin": 238, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -24.96}}, {"t0": 30.47, "t1": 31.233, "label": "leg 5 up", "lifted": 5, "seg": "Feet home", "margin": 93, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 4.56, "5l": -5.04}}, {"t0": 31.233, "t1": 31.933, "label": "leg 5 forward", "lifted": 5, "seg": "Feet home", "margin": 93, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -5.04}}, {"t0": 31.933, "t1": 32.696, "label": "leg 5 down", "lifted": null, "seg": "Feet home", "margin": 243, "end": {"1s": 0.0, "1l": -24.96, "2s": 0.0, "2l": -24.96, "3s": 0.0, "3l": -24.96, "4s": 0.0, "4l": -25, "5s": 0.0, "5l": -24.96}}], "steps": [{"leg": 1, "t0": 0.0, "t1": 2.226, "kind": "step"}, {"leg": 2, "t0": 2.226, "t1": 4.452, "kind": "step"}, {"leg": 3, "t0": 4.452, "t1": 6.678, "kind": "step"}, {"leg": 4, "t0": 6.678, "t1": 7.378, "kind": "slide"}, {"leg": 5, "t0": 7.378, "t1": 9.604, "kind": "step"}, {"leg": 1, "t0": 9.604, "t1": 11.83, "kind": "step"}, {"leg": 2, "t0": 12.53, "t1": 14.972, "kind": "step"}, {"leg": 3, "t0": 15.672, "t1": 17.898, "kind": "step"}, {"leg": 4, "t0": 18.598, "t1": 19.466, "kind": "slide"}, {"leg": 5, "t0": 20.166, "t1": 22.392, "kind": "step"}, {"leg": 1, "t0": 23.092, "t1": 25.318, "kind": "step"}, {"leg": 2, "t0": 25.318, "t1": 27.544, "kind": "step"}, {"leg": 3, "t0": 27.544, "t1": 29.77, "kind": "step"}, {"leg": 4, "t0": 29.77, "t1": 30.47, "kind": "slide"}, {"leg": 5, "t0": 30.47, "t1": 32.696, "kind": "step"}]};
+const LEGS = [1, 2, 3, 4, 5];
+const P = DATA.params, PTS = DATA.points, MOVES = DATA.moves, STEPS = DATA.steps;
+const T = MOVES[MOVES.length - 1].t1;
+const braced = new Set(P.braced);
+const col = l => `var(--s${l})`;
+const sign = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
+
+// ---- header ---------------------------------------------------------------
+const params = [
+  ["Heading", `${P.heading}° from leg 1`], ["Stride", `${P.stride} mm / cycle`],
+  ["Step height", `${P.height}° thigh raise`], ["Move time", `${P.phase_ms} ms min`],
+  ["Speed cap", `${P.speed}°/s`], ["Leg order", P.order.join(" → ")],
+  ["Total", `${T.toFixed(1)} s`],
+];
+document.getElementById("params").innerHTML =
+  params.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join("");
+document.getElementById("legend").innerHTML =
+  LEGS.map(l => `<span class="key"><i style="background:${col(l)}"></i>Leg ${l}${braced.has(l) ? " (braced)" : ""}</span>`).join("") +
+  (braced.size ? `<span class="key"><i class="dash"></i>braced lift (not commanded)</span>` +
+    `<span class="key"><i style="width:14px;height:10px;border:1.5px dashed var(--muted);border-radius:3px;background:none"></i>braced leg slides</span>` : "");
+
+// ---- geometry -------------------------------------------------------------
+const NS = "http://www.w3.org/2000/svg";
+const W = 960, L = 58, R = 18;
+const strip = { top: 22, h: 22 };
+const panels = [
+  { key: "s", title: "Swing (° from rest, + = counter-clockwise)", top: 104, h: 190 },
+  { key: "l", title: "Lift (° from level, + = up)", top: 350, h: 190 },
+];
+const H = 586;
+const svg = document.getElementById("chart");
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+const x = t => L + (t / T) * (W - L - R);
+const tOf = px => Math.max(0, Math.min(T, ((px - L) / (W - L - R)) * T));
+
+function el(name, attrs, parent = svg, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+function niceDomain(key) {
+  let lo = Infinity, hi = -Infinity;
+  for (const p of PTS) for (const l of LEGS) { lo = Math.min(lo, p[l + key]); hi = Math.max(hi, p[l + key]); }
+  const step = 5;
+  lo = Math.floor((lo - 1) / step) * step; hi = Math.ceil((hi + 1) / step) * step;
+  return [lo, hi, step];
+}
+
+// Segment boundaries (stagger / cycles / home).
+const segs = [];
+for (const m of MOVES) {
+  const s = segs[segs.length - 1];
+  if (!s || s.name !== m.seg) segs.push({ name: m.seg, t0: m.t0, t1: m.t1 });
+  else s.t1 = m.t1;
+}
+
+// ---- timeline strip ----------------------------------------------------------
+el("text", { x: L, y: 12, "font-size": 11, fill: "var(--muted)" }, svg, "FOOT IN THE AIR");
+for (const s of segs) {
+  el("line", { x1: x(s.t0) + 1, x2: x(s.t1) - 1, y1: strip.top + strip.h + 14, y2: strip.top + strip.h + 14,
+    stroke: "var(--axis)", "stroke-width": 1 });
+  el("text", { x: (x(s.t0) + x(s.t1)) / 2, y: strip.top + strip.h + 28, "text-anchor": "middle",
+    "font-size": 11, fill: "var(--ink-2)" }, svg, s.name);
+}
+for (const st of STEPS) {
+  const w = Math.max(2, x(st.t1) - x(st.t0) - 2);
+  const g = el("g", {});
+  if (st.kind === "step") {
+    el("rect", { x: x(st.t0) + 1, y: strip.top, width: w, height: strip.h, rx: 4, fill: col(st.leg) }, g);
+    if (w > 18) el("text", { x: x(st.t0) + 1 + w / 2, y: strip.top + 15, "text-anchor": "middle", "font-size": 11,
+      "font-weight": 600, fill: st.leg === 4 ? "var(--on-s4)" : "#ffffff" }, g, `L${st.leg}`);
+  } else {
+    el("rect", { x: x(st.t0) + 1.5, y: strip.top + 0.5, width: w - 1, height: strip.h - 1, rx: 4, fill: "none",
+      stroke: col(st.leg), "stroke-width": 1.5, "stroke-dasharray": "3 3" }, g);
+    if (w > 30) el("text", { x: x(st.t0) + 1 + w / 2, y: strip.top + 15, "text-anchor": "middle", "font-size": 10,
+      fill: "var(--ink-2)" }, g, `L${st.leg} slide`);
+  }
+}
+
+// ---- panels -----------------------------------------------------------------
+for (const p of panels) {
+  const [lo, hi, step] = niceDomain(p.key);
+  p.y = v => p.top + p.h - ((v - lo) / (hi - lo)) * p.h;
+  el("text", { x: L, y: p.top - 14, "font-size": 13, "font-weight": 600, fill: "var(--ink)" }, svg, p.title);
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    const zero = Math.abs(v) < 1e-9;
+    el("line", { x1: L, x2: W - R, y1: p.y(v), y2: p.y(v), stroke: zero ? "var(--axis)" : "var(--grid)", "stroke-width": 1 });
+    el("text", { x: L - 8, y: p.y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" }, svg,
+      (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "°");
+  }
+  if (p.key === "l") {
+    el("text", { x: W - R, y: p.y(P.stand_lift) - 6, "text-anchor": "end", "font-size": 11, fill: "var(--muted)" },
+      svg, `standing ${sign(P.stand_lift)}°`);
+  }
+}
+// Segment dividers through both panels.
+for (const s of segs.slice(1)) {
+  el("line", { x1: x(s.t0), x2: x(s.t0), y1: strip.top - 4, y2: panels[1].top + panels[1].h,
+    stroke: "var(--axis)", "stroke-width": 1, "stroke-dasharray": "2 4" });
+}
+// Lines (leg 1 drawn last so the order is stable; braced lift dashed).
+for (const p of panels) {
+  for (const l of [...LEGS].reverse()) {
+    const d = PTS.map((q, i) => `${i ? "L" : "M"}${x(q.t).toFixed(1)},${p.y(q[l + p.key]).toFixed(1)}`).join("");
+    const isBraced = p.key === "l" && braced.has(l);
+    el("path", { d, fill: "none", stroke: isBraced ? "var(--muted)" : col(l), "stroke-width": 2,
+      "stroke-linejoin": "round", "stroke-linecap": "round", ...(isBraced ? { "stroke-dasharray": "5 4" } : {}) });
+  }
+}
+// Time axis.
+const ax = panels[1].top + panels[1].h;
+el("line", { x1: L, x2: W - R, y1: ax, y2: ax, stroke: "var(--axis)", "stroke-width": 1 });
+const tick = T > 40 ? 10 : 5;
+for (let t = 0; t <= T + 1e-9; t += tick) {
+  el("line", { x1: x(t), x2: x(t), y1: ax, y2: ax + 5, stroke: "var(--axis)" });
+  el("text", { x: x(t), y: ax + 19, "text-anchor": "middle", "font-size": 11, fill: "var(--muted)" }, svg, `${t} s`);
+}
+
+// ---- hover / keyboard -------------------------------------------------------------
+const cross = el("line", { y1: strip.top - 4, y2: ax, stroke: "var(--ink-2)", "stroke-width": 1, visibility: "hidden" });
+const dots = [];
+for (const p of panels) for (const l of LEGS) {
+  dots.push({ p, l, c: el("circle", { r: 4, fill: braced.has(l) && p.key === "l" ? "var(--muted)" : col(l),
+    stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }) });
+}
+const hit = el("rect", { x: L, y: 0, width: W - L - R, height: ax, fill: "transparent" });
+const tip = document.getElementById("tip");
+
+function valueAt(t, k) {
+  let i = 1;
+  while (i < PTS.length - 1 && PTS[i].t < t) i++;
+  const a = PTS[i - 1], b = PTS[i];
+  const f = b.t === a.t ? 1 : Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+  return a[k] + (b[k] - a[k]) * f;
+}
+function moveAt(t) { return MOVES.find(m => t <= m.t1) || MOVES[MOVES.length - 1]; }
+
+function show(t, cx, cy) {
+  const m = moveAt(t);
+  cross.setAttribute("x1", x(t)); cross.setAttribute("x2", x(t)); cross.setAttribute("visibility", "visible");
+  for (const d of dots) {
+    d.c.setAttribute("cx", x(t)); d.c.setAttribute("cy", d.p.y(valueAt(t, d.l + d.p.key)));
+    d.c.setAttribute("visibility", "visible");
+  }
+  const rows = LEGS.map(l => `<tr><td class="l"><span class="dot" style="background:${col(l)}"></span>Leg ${l}</td>` +
+    `<td>${sign(valueAt(t, l + "s"))}°</td><td>${sign(valueAt(t, l + "l"))}°${braced.has(l) ? "*" : ""}</td></tr>`).join("");
+  tip.innerHTML = `<div class="h">${t.toFixed(1)} s · ${m.seg}</div>` +
+    `<div class="m">${m.label} · balance margin ${m.margin} mm</div>` +
+    `<table><tr><th class="l"></th><th>swing</th><th>lift</th></tr>${rows}</table>` +
+    (braced.size ? `<div class="m" style="margin:6px 0 0">* braced, not commanded</div>` : "");
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let left = cx + 16, top = cy + 16;
+  if (left + r.width > innerWidth - 8) left = cx - r.width - 16;
+  if (top + r.height > innerHeight - 8) top = Math.max(8, innerHeight - r.height - 8);
+  tip.style.left = Math.max(8, left) + "px"; tip.style.top = top + "px";
+}
+function hide() {
+  tip.hidden = true; cross.setAttribute("visibility", "hidden");
+  for (const d of dots) d.c.setAttribute("visibility", "hidden");
+}
+function svgX(evt) {
+  const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse()).x;
+}
+hit.addEventListener("pointermove", e => show(tOf(svgX(e)), e.clientX, e.clientY));
+hit.addEventListener("pointerleave", hide);
+let kIdx = -1;
+svg.addEventListener("keydown", e => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  e.preventDefault();
+  kIdx = Math.max(0, Math.min(MOVES.length - 1, kIdx + (e.key === "ArrowRight" ? 1 : -1)));
+  const t = MOVES[kIdx].t1 - 0.1;
+  const box = svg.getBoundingClientRect();
+  show(t, box.left + (x(t) / W) * box.width, box.top + 40);
+});
+svg.addEventListener("blur", hide);
+
+// ---- notes (computed, so they stay right for any heading/stride) --------------
+{
+  const br = [...braced];
+  document.getElementById("n1").textContent =
+    `Each bump is one leg stepping: the thigh rises from ${sign(P.stand_lift).replace(".0", "")}° (standing) by ${P.height}°, holds while ` +
+    `the foot moves, then comes back down.` + (br.length ? ` Leg ${br.join(", ")} stays flat because it is braced; ` +
+    `on its turn it slides instead.` : "");
+  const span = l => { let lo = Infinity, hi = -Infinity;
+    for (const q of PTS) { lo = Math.min(lo, q[l + "s"]); hi = Math.max(hi, q[l + "s"]); } return hi - lo; };
+  const ranked = [...LEGS].sort((a, b) => span(a) - span(b));
+  const least = ranked[0], most = ranked.slice(-2).sort();
+  document.getElementById("n3h").textContent = `Why leg ${least} barely swings`;
+  document.getElementById("n3").textContent =
+    `Leg ${least} points almost along the walking direction, and its foot can't move in or out, so it swings only ` +
+    `${span(least).toFixed(0)}° in total and slides along. Legs ${most.join(" and ")}, more side-on to the ` +
+    `direction, swing the most (${span(most[0]).toFixed(0)}° and ${span(most[1]).toFixed(0)}°) and do most of the pushing.`;
+}
+
+// ---- table ------------------------------------------------------------------
+const head = `<tr><th>#</th><th>end s</th><th class="l">move</th><th>margin mm</th>` +
+  LEGS.map(l => `<th>L${l} swing</th><th>L${l} lift</th>`).join("") + `</tr>`;
+document.getElementById("table").innerHTML = head + MOVES.map((m, i) =>
+  `<tr><td>${i + 1}</td><td>${m.t1.toFixed(1)}</td><td class="l">${m.label}</td><td>${m.margin}</td>` +
+  LEGS.map(l => `<td>${sign(m.end[l + "s"])}</td><td>${sign(m.end[l + "l"])}</td>`).join("") + `</tr>`).join("");
+</script>

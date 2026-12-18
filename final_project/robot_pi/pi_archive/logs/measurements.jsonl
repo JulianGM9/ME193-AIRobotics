@@ -1,0 +1,9 @@
+{"ts": 1796406577.5547922, "kind": "suite", "passed": 28, "total": 29}
+{"ts": 1796406621.6574059, "kind": "suite", "passed": 27, "total": 29}
+{"ts": 1796406705.5476952, "kind": "suite", "passed": 29, "total": 29}
+{"ts": 1796406733.3962917, "kind": "suite", "passed": 29, "total": 29}
+{"ts": 1796406777.8687544, "kind": "rtt_accepted_ms", "n": 100, "mean": 262.4, "median": 267.4, "p95": 373.3, "max": 402.5, "min": 177.6, "lost": 0, "broker": "test.mosquitto.org"}
+{"ts": 1796406821.4980514, "kind": "estop_to_ack_ms", "n": 20, "mean": 192.7, "median": 183.3, "p95": 262.2, "max": 262.2, "min": 176.8}
+{"ts": 1796414603.951856, "kind": "suite", "passed": 29, "total": 29}
+{"ts": 1796415400.5586162, "kind": "suite_v02", "passed": 40, "total": 40}
+{"ts": 1796668793.1441405, "kind": "suite_v02", "passed": 40, "total": 40}

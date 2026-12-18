@@ -72,6 +72,7 @@ servo claw on GPIO18. The skill server takes signed skills from the UNO Q over M
 | `webapp/` | driving app: a web page with a joystick, for a phone or computer (`python -m webapp`) |
 | `tools/` | hands-on scripts: scan, ID assignment, calibration, `pose`, `walk`, `trot`, `drive` (keyboard), `console`, `hobby_servo` |
 | `config/` | `robot.yaml` (geometry, poses, gait, claw), `servos.yaml` (calibrated limits), `skillserver*.yaml` |
+| `pi_archive/` | logs, plots and old config saved from the original Pi, and `PI_SETUP.md`: how to set up a new one |
 | `tests/` | offline tests (no servos, no broker needed) |
 | `deploy/` | systemd unit for running at boot |
 | `SKILLSERVER.md` | skill server details: topics, skills, safety |
