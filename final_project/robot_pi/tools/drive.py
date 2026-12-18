@@ -3,6 +3,7 @@
     python -m tools.drive                 # real robot
     python -m tools.drive --dry-run       # nothing moves (servos and claw simulated)
     python -m tools.drive --speed 45      # faster legs (default robot.yaml trot.max_speed_dps)
+    python -m tools.drive --stride 100    # longer steps (default robot.yaml drive.stride_mm)
 
 HOLD a key to walk, release it to stop (it finishes the step, then stands):
 
@@ -11,6 +12,8 @@ HOLD a key to walk, release it to stop (it finishes the step, then stands):
     A / left    left:  toward leg 2 (72 deg left of forward)
     D / right   right: toward leg 5 (72 deg right of forward)
     1 - 5       toward that leg
+    J / L       turn left / right on the spot
+    I / K       raise / lower the body; it then walks at that height
 
     O           open the claw        C   close the claw
     SPACE       FREEZE now and hold; then R = feet home and stand again
@@ -19,7 +22,7 @@ HOLD a key to walk, release it to stop (it finishes the step, then stands):
     Q           quit: stand, open the claw
     Ctrl+C      freeze and exit, holding
 
-The claw closes by itself before walking, because it drags on the ground when open.
+The claw stays as you leave it: you can walk and turn with it open.
 On a Mac, letters may not repeat when held: use the arrow keys, or --latch (press
 once to walk, X to stop; it does NOT stop by itself if the connection drops).
 
@@ -65,6 +68,12 @@ def parse_keys(text: str) -> list[str]:
     return out
 
 
+def drive_options(cfg: dict) -> dict:
+    """robot.yaml `drive:` settings that go straight to Drive()."""
+    d = cfg.get("drive", {})
+    return {k: d[k] for k in ("turn_swing_deg", "height_min_mm", "height_mm_s") if k in d}
+
+
 def headings(robot: Robot) -> dict[str, float]:
     h = {k: robot.leg_angle[leg] + add for k, (leg, add) in WASD_LEG.items()}
     h.update({str(leg): robot.leg_angle[leg] for leg in robot.legs})
@@ -78,6 +87,10 @@ def handle(drv: Drive, ways: dict[str, float], keys: list[str]) -> None:
     for k in keys:
         if k in ways:
             drv.drive(ways[k])
+        elif k in "jl":
+            drv.turn(1 if k == "j" else -1)
+        elif k in "ik":
+            drv.raise_body(1 if k == "i" else -1)
         elif k == "x":
             drv.stop()
         elif k in "oc":
@@ -138,14 +151,16 @@ def main() -> int:
     cfg = config.load()
     speed = a.speed or cfg.get("trot", {}).get("max_speed_dps") or cfg["motion"]["max_speed_dps"]
     # As in tools/trot.py --smooth: the speed cap sets the pace, not a minimum time.
-    params = trot_params(cfg, stride_mm=a.stride_mm, phase_ms=300)
+    stride = a.stride_mm or cfg.get("drive", {}).get("stride_mm")
+    params = trot_params(cfg, stride_mm=stride, phase_ms=300)
     robot = Robot(cfg, bus=FakeBus(config.load_servos()) if a.dry_run else None)
     try:
         claw = open_claw(cfg.get("claw"), dry_run=a.dry_run)
         try:
             drv = Drive(robot, params, speed, claw, shutdown_settings(),
                         hold_s=math.inf if a.latch else 0.8,
-                        say=lambda s: print("  " + s, flush=True))
+                        say=lambda s: print("  " + s, flush=True),
+                        **drive_options(cfg))
         except GaitError as e:
             print(f"Can't drive with these settings: {e}")
             return 1

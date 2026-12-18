@@ -60,6 +60,7 @@ class TrotGait:
         self.pair_a = (rel(1), rel(3))     # front-left + rear-right
         self.pair_b = (rel(4), rel(2))     # front-right + rear-left
         self.walkers = self.pair_a + self.pair_b
+        self.groups = (self.pair_a, self.pair_b)    # the order they step in
         for leg in self.walkers:
             if not robot.can_lift(leg):
                 raise GaitError(f"walking leg {leg} can't lift (servo disabled)")
@@ -89,7 +90,7 @@ class TrotGait:
     # ---- planning ---------------------------------------------------------------
     @staticmethod
     def _name(pair) -> str:
-        return f"{pair[0]}+{pair[1]}"
+        return "+".join(map(str, pair))
 
     def plan_steps(self, n: int) -> list[TrotState]:
         """n steps from the current state, alternating pairs."""
@@ -115,7 +116,7 @@ class TrotGait:
         does not move. Works from any state, including a freeze mid-step."""
         offsets = dict(self.state.offsets)
         states = self._lower_if_lifted(offsets)
-        for pair in (self.pair_a, self.pair_b):
+        for pair in self.groups:
             if all(abs(offsets[l]) < 1e-6 for l in pair):
                 continue
             n = self._name(pair)
@@ -209,7 +210,7 @@ class TrotGait:
             raise GaitError("legs are in the air: use plan_home() to recover")
         saved = self.state, self.next_pair
         segs = []
-        for pair in (self.pair_a, self.pair_b):
+        for pair in self.groups:
             if all(abs(self.state.offsets[l]) < 1e-6 for l in pair):
                 continue
             p1 = dict(self.state.offsets)
@@ -249,10 +250,12 @@ class TrotGait:
                 between_ticks()
             t_next += self.TICK_MS / 1000
             sleep_until(t_next)
-        if seg["lifted"] == frozenset(self.pair_a):
-            self.next_pair = self.pair_b
-        elif seg["lifted"] == frozenset(self.pair_b):
-            self.next_pair = self.pair_a
+        self._stepped(seg["lifted"])
+
+    def _stepped(self, lifted: frozenset[int]) -> None:
+        for i, g in enumerate(self.groups):
+            if lifted == frozenset(g):
+                self.next_pair = self.groups[(i + 1) % len(self.groups)]
 
     # ---- checks -------------------------------------------------------------------
     def check(self, states: list[TrotState]) -> tuple[float, TrotState | None]:
@@ -281,10 +284,7 @@ class TrotGait:
     def advance(self, st: TrotState) -> None:
         """Record that `st` was fully reached (call after each completed move)."""
         self.state = st
-        if st.lifted == frozenset(self.pair_a):
-            self.next_pair = self.pair_b
-        elif st.lifted == frozenset(self.pair_b):
-            self.next_pair = self.pair_a
+        self._stepped(st.lifted)
 
     def execute(self, states: list[TrotState], move_wait, on_state=None,
                 between=None) -> None:
@@ -304,6 +304,87 @@ class TrotGait:
                 on_state(st, m)
             if between:
                 between()
+
+
+class TurnGait(TrotGait):
+    """Spin on the spot: every leg swings the same way round.
+
+    Legs step in three groups (two diagonal pairs, then the fifth leg alone). While
+    one group is in the air all the others sweep back together, which turns the body.
+    Unlike the walking trot no foot has to be dragged: every leg takes its turn.
+
+    Offsets p are fractions of `swing_deg`, as swing angle from the rest angle.
+    direction +1 = the body turns left (counter-clockwise from above), -1 = right.
+    """
+
+    def __init__(self, robot: Robot, params: GaitParams, direction: int, swing_deg: float):
+        super().__init__(robot, params, robot.legs[0])
+        if not robot.can_lift(self.balance):
+            raise GaitError(f"leg {self.balance} can't lift (servo disabled)")
+        self.direction, self.swing_deg = direction, swing_deg
+        self.groups = (self.pair_a, self.pair_b, (self.balance,))
+
+    def targets(self, st: TrotState) -> dict[Key, float]:
+        t = {}
+        for leg in self.r.legs:
+            t[(leg, "swing")] = (self.r.swing_rest[leg]
+                                 + self.direction * self.swing_deg * st.offsets[leg])
+            t[(leg, "lift")] = self.p.stand_lift_deg + (
+                self.p.step_height_deg if leg in st.lifted else 0.0)
+        return t
+
+    def _next_offsets(self, offsets: dict[int, float], i: int) -> dict[int, float]:
+        """Group i steps to the front; all others sweep back by the same amount, so
+        they don't fight each other. The amount is 1/2 once going, less at the start:
+        no leg may have passed -1/2 when its turn to step comes."""
+        n = len(self.groups)
+        nxt, last = self.groups[(i + 1) % n], self.groups[(i + 2) % n]
+        d = min(0.5, *(offsets[l] + 0.5 for l in nxt), *((offsets[l] + 0.5) / 2 for l in last))
+        return {l: 0.5 if l in self.groups[i] else p - d for l, p in offsets.items()}
+
+    def _plan(self, n: int):
+        offsets, i = dict(self.state.offsets), self.groups.index(self.next_pair)
+        for k in range(n):
+            g = (i + k) % len(self.groups)
+            new = self._next_offsets(offsets, g)
+            yield self.groups[g], offsets, new
+            offsets = new
+
+    def plan_steps(self, n: int) -> list[TrotState]:
+        states = self._lower_if_lifted(dict(self.state.offsets))
+        for legs, p0, p1 in self._plan(n):
+            name = self._name(legs)
+            states += [TrotState(dict(p0), frozenset(legs), f"legs {name} up"),
+                       TrotState(dict(p1), frozenset(legs), f"legs {name} round, others push"),
+                       TrotState(dict(p1), frozenset(), f"legs {name} down")]
+        return states
+
+    def smooth_steps(self, n: int, speed_dps: float, last_eases: bool = True) -> list[dict]:
+        if self.state.lifted:
+            raise GaitError("lower the lifted legs before smooth stepping")
+        saved, segs = self.state, []
+        for k, (legs, _, p1) in enumerate(list(self._plan(n))):
+            segs.append(self.smooth_segment(p1, legs, f"legs {self._name(legs)} round",
+                                            speed_dps, ease_planted=last_eases and k == n - 1))
+            self.state = TrotState(p1, frozenset(), "")
+        self.state = saved
+        return segs
+
+    def turn_deg(self, seg: dict) -> float:
+        """How far the body turns in a segment (+ = left) if the feet grip."""
+        a, b = (self.targets(TrotState(p, frozenset(), "")) for p in
+                (self.state.offsets, seg["p1"]))
+        down = [l for l in self.r.legs if l not in seg["lifted"]]
+        p, q = ([self.r.foot_xy(l, t[(l, "swing")], self.p.stand_lift_deg) for l in down]
+                for t in (a, b))
+
+        def centred(pts):
+            cx, cy = (sum(c) / len(pts) for c in zip(*pts))
+            return [(x - cx, y - cy) for x, y in pts]
+        p, q = centred(p), centred(q)
+        cross = sum(qx * py - qy * px for (px, py), (qx, qy) in zip(p, q))
+        dot = sum(qx * px + qy * py for (px, py), (qx, qy) in zip(p, q))
+        return math.degrees(math.atan2(cross, dot))
 
 
 class Watch:

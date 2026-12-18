@@ -27,7 +27,7 @@ class TestWebApp(unittest.TestCase):
         self.app = App(lambda say: Drive(robot, trot_params(cfg, phase_ms=300), 90, claw,
                                          {"open_claw": False}, hold_s=0.4, say=lambda s: None),
                        dry_run=True)
-        self.srv = Server(("127.0.0.1", 0), make_handler(self.app, "goodcode"))
+        self.srv = Server(("127.0.0.1", 0), make_handler(self.app))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.srv.server_port}"
         self.seq = 0
@@ -37,9 +37,9 @@ class TestWebApp(unittest.TestCase):
         self.srv.shutdown()
         self.srv.server_close()
 
-    def post(self, path, body, code="goodcode"):
+    def post(self, path, body, kind="application/json"):
         req = urllib.request.Request(self.url + path, json.dumps(body).encode(),
-                                     {"X-Rocky-Code": code})
+                                     {"Content-Type": kind})
         try:
             with urllib.request.urlopen(req, timeout=3) as r:
                 return r.status, json.load(r)
@@ -61,11 +61,10 @@ class TestWebApp(unittest.TestCase):
             self.assertLess(time.monotonic(), end, f"still {self.app.status()}")
             time.sleep(0.03)
 
-    def test_page_needs_no_code_but_commands_do(self):
+    def test_page_loads_and_other_sites_cannot_send_commands(self):
         with urllib.request.urlopen(self.url + "/", timeout=3) as r:
             self.assertIn(b"Drive Rocky", r.read())
-        for code in ("", "wrong"):
-            self.assertEqual(self.post("/api/do", {"action": "start"}, code)[0], 401)
+        self.assertEqual(self.post("/api/do", {"action": "start"}, "text/plain")[0], 415)
         self.assertEqual(self.app.status()["state"], "off")
 
     def test_bad_messages(self):
@@ -90,6 +89,19 @@ class TestWebApp(unittest.TestCase):
         self.assertFalse(self.app.status()["stopping"])   # b letting go doesn't stop a
         self.do("freeze")
         self.wait("frozen")
+
+    def test_turn_message(self):
+        self.do("start")
+        self.wait("standing")
+        for _ in range(10):
+            self.seq += 1
+            code, s = self.post("/api/control", {"id": "a", "seq": self.seq, "heading": None, "turn": -1})
+            time.sleep(0.05)
+        self.assertEqual((code, s["turning"], s["direction"]), (200, True, "turning right"))
+        self.assertEqual(self.post("/api/control",
+                                   {"id": "a", "seq": 999, "heading": None, "turn": 5})[0], 400)
+        self.ctl(None)
+        self.wait("standing")
 
     def test_late_message_is_ignored(self):
         self.do("start")

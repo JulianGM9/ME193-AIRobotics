@@ -35,7 +35,10 @@ poses:
   # lift: deg from thigh level, + = thigh up. Foot depth below shoulder =
   #       shin - thigh*sin(lift):  -25 -> 285 mm,  0 -> 200 mm,  +20 -> 132 mm
   zero:  {swing: 0, lift: 0}
-  stand: {swing: 0, lift: -35}   # was -25 (285 mm); -35 = 315 mm tall, 3.6 deg inside leg 3's limit
+  # stand = also the walking height. Tall keeps the claw (underneath) off the ground.
+  # -44 = 339 mm, 1.6 deg inside leg 1's calibrated limit (-45.6), the tightest leg.
+  # Under load the thighs sag ~3 deg (measured 2026-12-15).
+  stand: {swing: 0, lift: -44}
   sit:   {swing: 0, lift: 20}
   leg_raise_deg: 30      # how far one leg raises above its current lift angle
 
@@ -63,6 +66,22 @@ trot:
   # Which trot the `walk` skill uses: "steps" (separate up / swing / down moves,
   # tested on the floor) or "smooth" (streamed sine arcs; switch once tested).
   skill_mode: steps
+
+drive:
+  # Live driving (tools/drive.py, webapp). The rest comes from trot: above.
+  # A step takes as long as lifting the foot, so a longer stride is faster at the same
+  # joint speed. The app offers 40 / 70 / 95. 95 is about the
+  # longest that keeps min_margin_mm at full height (taller = less balance).
+  stride_mm: 70
+  # Turning on the spot: how far each leg swings per cycle, deg (40 = ~11 deg of turn
+  # per step, balance margin ~45 mm; 50 = ~13 deg, ~36 mm).
+  turn_swing_deg: 40
+  # Raising / lowering the body by hand, e.g. to bring the claw down around a ball.
+  # Heights are shoulder above floor as commanded (the real one is ~8 mm less, from sag).
+  # The top is set by the calibrated lift limits. Low enough, the claw meets the floor:
+  # open, it touched at about 315 (2026-12-15).
+  height_min_mm: 285
+  height_mm_s: 12
 
 claw:
   # Soft claw on a hobby servo: signal on GPIO18 (physical pin 12), its own supply,

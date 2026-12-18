@@ -10,7 +10,7 @@ servos:
     leg: 1
     joint: lift
     min: 0
-    max: 348
+    max: 393
     zero: 158
     direction: -1
   21:
@@ -24,7 +24,7 @@ servos:
     leg: 2
     joint: lift
     min: 613
-    max: 994
+    max: 997
     zero: 778
     direction: -1
   31:
@@ -38,7 +38,7 @@ servos:
     leg: 3
     joint: lift
     min: 1
-    max: 399
+    max: 478
     zero: 238
     direction: -1
   41:
@@ -52,7 +52,7 @@ servos:
     leg: 4
     joint: lift
     min: 281
-    max: 653
+    max: 688
     zero: 457
     direction: -1
   51:
@@ -66,6 +66,6 @@ servos:
     leg: 5
     joint: lift
     min: 0
-    max: 350
+    max: 456
     zero: 146
     direction: -1

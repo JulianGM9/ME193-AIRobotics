@@ -120,7 +120,7 @@ Manual tools (no MQTT):
 ```bash
 .venv/bin/python -m tools.console [--dry-run]   # type skills by hand: stand; walk 1 4; claw close
 .venv/bin/python -m tools.pose                  # keyboard poses, wave, claw open/grip
-.venv/bin/python -m tools.drive [--dry-run]     # drive with the keyboard: hold WASD / arrows, O / C = claw
+.venv/bin/python -m tools.drive [--dry-run]     # drive with the keyboard: hold WASD / arrows to walk, J / L to turn, I / K = height, O / C = claw
 .venv/bin/python -m tools.trot --toward 1 --steps 0 --smooth --speed 45   # walk until Ctrl+C
 .venv/bin/python -m tools.trot --toward 1 --steps 4 --dry-run --plot     # plan and plot only
 .venv/bin/python -m tools.hobby_servo --hw     # move the claw servo by hand
@@ -133,8 +133,8 @@ Driving app (phone or computer on the same Wi-Fi):
 .venv/bin/python -m webapp                      # real robot
 ```
 
-Open the address it prints. The part after `#` is the access code, kept in
-`~/.config/rocky/app_code`: anyone who has it can drive the robot, so never commit it.
+Open the address it prints. There is no password: anyone on that Wi-Fi who opens the
+address can drive the robot.
 
 Only run one program that uses the servo bus at a time. `tools.console` refuses to start while
 the skill server is running.

@@ -32,7 +32,7 @@ body {
   overscroll-behavior: none;
 }
 [hidden] { display: none !important; }
-button, input { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { opacity: .4; cursor: default; }
 :focus-visible { outline: 3px solid var(--tape); outline-offset: 2px; }
@@ -85,11 +85,15 @@ header { grid-area: head; }
   background: var(--panel); box-shadow: 0 10px 34px rgb(0 0 0 / .35); text-align: center;
 }
 #sheet p { margin: 0 0 14px; }
-#sheet input { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px;
-  border: 1.5px solid var(--line); background: var(--bg); text-align: center;
-  -webkit-user-select: text; user-select: text; }
 #go { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: var(--ink);
       color: var(--bg); font-weight: 700; }
+
+.turn { position: absolute; bottom: 0; width: 60px; height: 60px; padding: 0; border-radius: 50%;
+  border: 1.5px solid var(--line); background: var(--panel); touch-action: none; }
+.turn svg { width: 30px; height: 30px; display: block; margin: auto; fill: none;
+  stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.turn.on { background: var(--tape); border-color: var(--tape); color: #15201d; }
+#left { left: 0; } #right { right: 0; }
 
 /* controls */
 #ctl { grid-area: ctl; display: grid; gap: 12px; }
@@ -104,8 +108,11 @@ header { grid-area: head; }
   font-size: 24px; font-weight: 800; letter-spacing: -.01em; touch-action: none;
 }
 #freeze:active { filter: brightness(.85); }
-#park { justify-self: center; border: 0; background: none; color: var(--soft);
-        text-decoration: underline; text-underline-offset: 3px; padding: 6px 12px; }
+#park { float: right; margin-left: 12px; padding: 7px 12px; border: 1.5px solid var(--line);
+        border-radius: 9px; background: none; font-size: 14px; }
+#height { white-space: nowrap; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.seg button.on { background: var(--tape); color: #15201d; }
+#lower, #raise { touch-action: none; background: var(--pick); }
 #keys { display: none; margin: 0; color: var(--soft); font-size: 14px; text-align: center; }
 @media (hover: hover) and (pointer: fine) { #keys { display: block; } }
 
@@ -117,7 +124,6 @@ header { grid-area: head; }
   #ctl { gap: 8px; }
   .seg button { min-height: 40px; }
   #freeze { min-height: 60px; }
-  #park { padding: 0 12px; }
 }
 
 /* sideways phone, or a computer: stick on the left, buttons under the right thumb */
@@ -127,13 +133,25 @@ header { grid-area: head; }
   #ctl { align-content: end; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 460px) {
-  main { row-gap: 6px; }
-  #state { font-size: 22px; }
-  #ctl { gap: 6px; }
-  .seg button { min-height: 38px; }
-  #freeze { min-height: 62px; }
-  #park { padding: 2px 12px; }
+  main { row-gap: 4px; column-gap: 20px; padding-top: 8px; padding-bottom: 8px;
+         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #state { font-size: 20px; }
+  #detail { margin: 0; font-size: 14px; }
+  #facts { margin: 0; font-size: 12px; }
+  #ctl { gap: 5px; }
+  .seg button { min-height: 32px; }
+  #freeze { min-height: 56px; }
   #keys { display: none; }
+}
+/* ... with the browser's bars showing too: Freeze must always stay on screen */
+@media (min-aspect-ratio: 1/1) and (max-height: 350px) {
+  #detail { min-height: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #park { padding: 3px 10px; }
+  #ctl { gap: 3px; }
+  .seg { padding: 2px; }
+  .seg button { min-height: 27px; font-size: 15px; }
+  #freeze { min-height: 48px; }
+  .turn { width: 50px; height: 50px; }
 }
 @media (prefers-reduced-motion: reduce) { .foot { transition: none; } }
 </style>
@@ -141,6 +159,7 @@ header { grid-area: head; }
 <body>
 <main>
   <header>
+    <button id="park">Finish driving</button>
     <h1 id="state" role="status">Connecting</h1>
     <p id="detail"></p>
     <p id="facts"><span id="sim" hidden>Simulation, nothing moves</span><span id="volts"></span><span id="temp"></span></p>
@@ -154,10 +173,10 @@ header { grid-area: head; }
       <g class="robot"><g id="legs"></g><polygon id="hull"/><line id="tape"/></g>
       <g id="names"></g>
     </svg>
+    <button class="turn" id="left" aria-label="Turn left (hold)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6.2M7 2v4h4"/></svg></button>
+    <button class="turn" id="right" aria-label="Turn right (hold)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6.2M17 2v4h-4"/></svg></button>
     <form id="sheet" hidden>
       <p id="sheetText"></p>
-      <input id="code" hidden autocomplete="off" autocapitalize="none" spellcheck="false"
-             placeholder="Access code" aria-label="Access code">
       <button id="go"></button>
     </form>
   </div>
@@ -165,12 +184,16 @@ header { grid-area: head; }
   <div id="ctl">
     <div class="row"><span>Claw</span>
       <div class="seg"><button id="open">Open</button><button id="close">Close</button></div></div>
+    <div class="row"><span>Height</span>
+      <div class="seg"><button id="lower">Lower</button><span id="height"></span><button id="raise">Raise</button></div></div>
     <div class="row"><span>Speed</span>
       <div class="seg" id="speeds">
         <button data-v="30">Slow</button><button data-v="45">Medium</button><button data-v="60">Fast</button></div></div>
+    <div class="row"><span>Step</span>
+      <div class="seg" id="strides">
+        <button data-v="40">Short</button><button data-v="70">Medium</button><button data-v="95">Long</button></div></div>
     <button id="freeze">Freeze</button>
-    <button id="park">Finish driving</button>
-    <p id="keys">Keys: WASD or arrows to walk, Space to freeze, O and C for the claw</p>
+    <p id="keys">Keys: WASD or arrows to walk, J and L to turn, I and K for height, Space to freeze, O and C for the claw</p>
   </div>
 </main>
 
@@ -188,15 +211,17 @@ const svg = (tag, cls, parent) => {
 const set = (e, o) => { for (const k in o) e.setAttribute(k, o[k]); };
 
 // ---- state -----------------------------------------------------------------
-let code = decodeURIComponent(location.hash.slice(1));
 const me = Math.random().toString(36).slice(2);
-let seq = 0, st = null, online = false, badCode = false, misses = 0;
+let seq = 0, st = null, online = false, misses = 0;
 let view = 0;              // heading that points up on the screen
 let heading = null;        // where we ask Rocky to go (null = nowhere)
+let turn = 0;              // turn button held: 1 left, -1 right
+let rise = 0;              // height button held: 1 up, -1 down
 let knob = [0, 0];         // body offset on the pad, in svg units
-let freezing = false;
+let freezing = false, refusal = "";
 
-const canDrive = () => online && st && ["standing", "walking", "claw"].includes(st.state);
+const moving = () => heading !== null || turn !== 0 || rise !== 0;
+const canDrive = () => online && st && ["standing", "walking", "height", "claw"].includes(st.state);
 
 // ---- the pad: Rocky seen from above. The body is the joystick; the feet stay put.
 // Robot headings run counter-clockwise; up on the screen is `view`.
@@ -216,13 +241,17 @@ const names = LEGS.map(n => {
   set(svg("circle", "hit", g), { r: 25 });
   set(svg("circle", "dot", g), { r: 16 });
   svg("text", "", g).textContent = n;
-  const pick = () => { if (heading === null) { view = legAngle(n); draw(); } };
+  const pick = () => { if (!moving()) { view = legAngle(n); draw(); } };
   g.addEventListener("click", pick);
   g.addEventListener("keydown", e => { if (e.key === "Enter") pick(); });
   return g;
 });
 
 function draw() {
+  $("left").classList.toggle("on", turn > 0);
+  $("right").classList.toggle("on", turn < 0);
+  $("raise").classList.toggle("on", rise > 0);
+  $("lower").classList.toggle("on", rise < 0);
   DIRS.forEach((h, i) => {
     const [x1, y1] = at(h, 136), [x2, y2] = at(h, 143);
     set(ticks[i], { x1, y1, x2, y2 });
@@ -265,12 +294,12 @@ function steer(x, y) {
   draw(); poke();
 }
 function release() {
-  finger = null; heading = null; knob = [0, 0]; held.clear(); clearTimeout(chord);
+  finger = null; heading = null; turn = rise = 0; knob = [0, 0]; held.clear(); clearTimeout(chord);
   $("pad").classList.remove("drag");
   draw(); poke();
 }
 $("disc").addEventListener("pointerdown", e => {
-  if (finger !== null || !canDrive()) return;
+  if (finger !== null || moving() || !canDrive()) return;
   finger = e.pointerId;
   $("disc").setPointerCapture(finger);
   $("pad").classList.add("drag");
@@ -289,6 +318,26 @@ addEventListener("blur", release);
 document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
 document.addEventListener("contextmenu", e => e.preventDefault());
 
+// ---- buttons to hold: turn, raise, lower -----------------------------------
+let pressed = 0;
+function press(kind, way) {
+  if (moving() || !canDrive()) return;
+  if (kind === "turn") turn = way; else rise = way;
+  pressed = Date.now(); draw(); poke();
+}
+function letGo(kind, way) {
+  if ((kind === "turn" ? turn : rise) !== way) return;
+  const short = 180 - (Date.now() - pressed);      // a quick tap still moves ~2 mm
+  if (kind === "rise" && short > 0) { setTimeout(letGo, short, kind, way); return; }
+  turn = rise = 0; draw(); poke();
+}
+const HOLD = [["left", "turn", 1, "j"], ["right", "turn", -1, "l"], ["raise", "rise", 1, "i"], ["lower", "rise", -1, "k"]];
+for (const [id, kind, way] of HOLD) {
+  $(id).addEventListener("pointerdown", e => { $(id).setPointerCapture(e.pointerId); press(kind, way); });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"])
+    $(id).addEventListener(t, () => letGo(kind, way));
+}
+
 // ---- keyboard --------------------------------------------------------------
 const held = new Set();
 const KEY = { w: "U", arrowup: "U", s: "D", arrowdown: "D", a: "L", arrowleft: "L", d: "R", arrowright: "R" };
@@ -301,18 +350,22 @@ function keysChanged() {
   draw(); poke();
 }
 addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === " ") { e.preventDefault(); if (!e.repeat) freeze(); return; }
+  const h = HOLD.find(h => h[3] === k);
+  if (h) { if (!e.repeat) press(h[1], h[2]); return; }
   if (KEY[k]) {
     e.preventDefault();
-    if (finger === null && !e.repeat) { held.add(KEY[k]);
+    if (finger === null && !turn && !rise && !e.repeat) { held.add(KEY[k]);
       // Wait a moment for the second key of a diagonal, or Rocky sets off the wrong way.
       clearTimeout(chord); chord = setTimeout(keysChanged, 70);
     }
   } else if (!e.repeat && (k === "o" || k === "c")) claw(k === "o" ? "open" : "close");
 });
 addEventListener("keyup", e => {
+  const b = HOLD.find(h => h[3] === e.key.toLowerCase());
+  if (b) return letGo(b[1], b[2]);
   const k = KEY[e.key.toLowerCase()];
   if (k && held.delete(k) && finger === null) { clearTimeout(chord); keysChanged(); }
 });
@@ -321,9 +374,8 @@ addEventListener("keyup", e => {
 async function post(path, body, ms = 1000) {
   const r = await fetch(path, {
     method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
-    headers: { "Content-Type": "application/json", "X-Rocky-Code": code },
+    headers: { "Content-Type": "application/json" },
   });
-  if (r.status === 401) { badCode = true; render(); throw new Error("code"); }
   const out = await r.json();
   if (!r.ok) throw new Error(out.error);
   return out;
@@ -336,21 +388,23 @@ const pause = ms => new Promise(ok => {
 });
 async function loop() {
   for (;;) {
-    if (badCode || !code) { badCode = true; render(); await pause(500); continue; }
-    const sent = heading;
+    const sent = [heading, turn, rise].join();
     try {
-      st = await post("/api/control", { id: me, seq: seq++, heading });
+      st = await post("/api/control", { id: me, seq: seq++, heading, turn, height: rise });
       online = true; misses = 0;
     } catch {
       if (++misses >= 2) online = false;
     }
-    if (heading !== null && !canDrive()) release();
+    if (moving() && !canDrive()) release();
     render();
-    if (sent === heading) await pause(heading !== null ? 120 : online ? 250 : 700);
+    if (sent === [heading, turn, rise].join()) await pause(moving() ? 120 : online ? 250 : 700);
   }
 }
 async function act(action, value) {
-  try { st = { ...st, ...await post("/api/do", { action, value }) }; render(); } catch { }
+  try { st = { ...st, ...await post("/api/do", { action, value }) }; render(); }
+  catch (e) {                                     // Rocky refused it: say why for a few seconds
+    if (/unsafe|must/.test(e.message)) { refusal = cap(e.message); setTimeout(() => { refusal = ""; render(); }, 6000); render(); }
+  }
 }
 function claw(v) { if (canDrive()) { release(); act("claw", v); } }
 async function freeze() {
@@ -367,40 +421,36 @@ $("freeze").addEventListener("click", freeze);          // keyboard / screen rea
 $("open").onclick = () => claw("open");
 $("close").onclick = () => claw("close");
 $("park").onclick = () => { release(); act("park"); };
-for (const b of $("speeds").children) b.onclick = () => act("speed", +b.dataset.v);
+const choices = { speed: $("speeds"), stride: $("strides") };
+for (const k in choices) for (const b of choices[k].children) b.onclick = () => act(k, +b.dataset.v);
 $("sheet").onsubmit = e => {
   e.preventDefault();
-  if (badCode) {
-    code = $("code").value.trim();
-    location.hash = encodeURIComponent(code);
-    badCode = !code;
-    poke(); render();
-  } else act(st.state === "frozen" ? "reset" : "start");
+  act(st.state === "frozen" ? "reset" : "start");
 };
-addEventListener("hashchange", () => { code = decodeURIComponent(location.hash.slice(1)); badCode = !code; poke(); });
 
 // ---- what it says ----------------------------------------------------------
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const setText = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
 function words() {
-  if (badCode) return ["Enter the code", "It's printed where the app was started."];
   if (!online) return st ? ["Connection lost", "Rocky stops by itself. Trying to reconnect."] : ["Connecting", ""];
   if (freezing) return ["Freezing", ""];
   switch (st.state) {
     case "off": return ["Ready when you are", "Rocky isn't taking commands yet."];
     case "starting": return ["Standing up", ""];
-    case "standing": return ["Standing", st.busy ? "Someone else is driving." : "Drag Rocky's body to walk."];
+    case "standing": return ["Standing", st.busy ? "Someone else is driving." : "Drag the body to walk."];
     case "walking":
       if (st.stopping) return ["Stopping", "Finishing the step and bringing the feet home."];
-      return ["Walking", st.busy ? "Someone else is driving." : cap(st.direction)];
-    case "claw": return ["Moving the claw", heading !== null ? "It closes before walking." : ""];
+      if (st.turning) return [cap(st.direction), st.busy ? "Someone else is driving." : `About ${st.pace}° per second`];
+      return ["Walking", st.busy ? "Someone else is driving." : `${cap(st.direction)}, about ${(st.pace / 10).toFixed(1)} cm/s`];
+    case "height": return [rise < 0 ? "Lowering" : rise > 0 ? "Raising" : "Standing", ""];
+    case "claw": return ["Moving the claw", ""];
     case "frozen": return ["Frozen", st.reason === "freeze" ? "Holding still." : cap(st.reason)];
   }
   return [st.state, ""];
 }
 function render() {
   const [a, b] = words();
-  setText("state", a); setText("detail", b);
+  setText("state", a); setText("detail", refusal || b);
   const ok = canDrive(), s = online ? st : null;
   $("pad").classList.toggle("idle", !ok);
   $("sim").hidden = !(st && st.dry_run);
@@ -412,20 +462,22 @@ function render() {
   $("open").disabled = $("close").disabled = !ok || !st.claw;
   $("open").setAttribute("aria-pressed", !!s && s.claw === "open");
   $("close").setAttribute("aria-pressed", !!s && s.claw === "closed");
-  for (const b of $("speeds").children) {
+  for (const k in choices) for (const b of choices[k].children) {
     b.disabled = !s;
-    b.setAttribute("aria-pressed", !!s && s.speed === +b.dataset.v);
+    b.setAttribute("aria-pressed", !!s && s[k] === +b.dataset.v);
   }
   $("freeze").disabled = !st || st.state === "off" || st.state === "frozen";
-  $("park").disabled = !ok;
+  const tall = s && s.height_mm, [low, top] = tall ? s.height_range : [0, 0];
+  setText("height", tall ? `${tall} mm` : "");
+  $("lower").disabled = !ok || !tall || (!rise && tall <= low);
+  $("raise").disabled = !ok || !tall || (!rise && tall >= top);
+  $("park").disabled = $("left").disabled = $("right").disabled = !ok;
 
   const frozen = s && s.state === "frozen", off = s && s.state === "off";
-  $("sheet").hidden = !(badCode || frozen || off);
-  $("code").hidden = !badCode;
-  setText("sheetText", badCode ? "This keeps other people on the Wi-Fi from driving Rocky."
-    : frozen ? "Check that the legs are clear. Rocky will lower any raised feet, then stand."
+  $("sheet").hidden = !(frozen || off);
+  setText("sheetText", frozen ? "Check that the legs are clear. Rocky will lower any raised feet, then stand."
     : "Clear the floor around Rocky first. It will stand up.");
-  setText("go", badCode ? "Connect" : frozen ? "Stand again" : "Stand up");
+  setText("go", frozen ? "Stand again" : "Stand up");
   draw();
 }
 draw(); render(); loop();

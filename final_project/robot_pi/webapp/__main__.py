@@ -3,9 +3,8 @@
     python -m webapp --dry-run      # nothing moves: try the app without the robot
     python -m webapp                # real robot
 
-Open the printed address on a device on the same Wi-Fi. The part after # is the
-access code: without it nobody else on the network can drive the robot. It is kept
-in ~/.config/rocky/app_code (delete that file to get a new code).
+Open the printed address on a device on the same Wi-Fi. There is no password: anyone
+on that network who opens the address can drive the robot.
 
 Nothing moves until someone presses "Stand up" in the app. Ctrl+C here = freeze
 and exit, holding.
@@ -18,11 +17,8 @@ only. The page sends the joystick heading several times a second; if that stops
 from __future__ import annotations
 
 import argparse
-import hmac
 import json
 import logging
-import os
-import secrets
 import socket
 import sys
 import threading
@@ -38,10 +34,10 @@ from pentapod.trot import trot_params
 from skillserver.claw import open_claw
 from skillserver.fakebus import FakeBus
 from tools.console import other_server_running
+from tools.drive import drive_options
 from tools.pose import shutdown_settings
 
 PAGE = Path(__file__).with_name("index.html")
-CODE_FILE = Path("~/.config/rocky/app_code").expanduser()
 DRIVER_S = 1.0          # nobody else can drive until the driver is silent this long
 MAX_BODY = 1000
 
@@ -64,8 +60,10 @@ class App:
         self.note = text
         print("  " + text, flush=True)
 
-    def control(self, who: str, seq: int, heading: float | None) -> dict:
-        """The page's regular message: where the joystick points (None = released)."""
+    def control(self, who: str, seq: int, heading: float | None, turn: int = 0,
+                height: int = 0) -> dict:
+        """The page's regular message: where the joystick points (None = released), or
+        which button is held: turn (+1 left, -1 right) or height (+1 up, -1 down)."""
         busy = False
         with self._lock:
             if seq > self._seq.get(who, -1):       # drop messages that arrive late
@@ -74,13 +72,18 @@ class App:
                 self._seq[who] = seq
                 now = time.monotonic()
                 mine = self._driver == who
-                if heading is None:
+                if heading is None and not turn and not height:
                     if mine:
                         self.drv.stop()
                         self._driver = None
                 elif mine or self._driver is None or now > self._driver_until:
                     self._driver, self._driver_until = who, now + DRIVER_S
-                    self.drv.drive(heading)
+                    if turn:
+                        self.drv.turn(turn)
+                    elif height:
+                        self.drv.raise_body(height)
+                    else:
+                        self.drv.drive(heading)
                 else:
                     busy = True
         return {**self.status(), "busy": busy}
@@ -93,9 +96,10 @@ class App:
                     d.freeze()
             elif action == "start":
                 if self._started and not d.alive():       # parked: begin again
-                    speed = d.speed
+                    speed, stride = d.speed, d.stride
                     self.drv = d = self._make(self._say)
                     d.set_speed(speed)
+                    d.set_stride(stride)
                     self._started = False
                 if not self._started:
                     self._started = True
@@ -107,6 +111,8 @@ class App:
                     d.claw(value == "open")
             elif action == "speed":
                 d.set_speed(float(value))
+            elif action == "stride":
+                d.set_stride(float(value))
             elif action == "park":
                 if self._started and d.state != "frozen":
                     d.quit()
@@ -127,7 +133,7 @@ class App:
             self.drv.join(3)
 
 
-def make_handler(app: App, code: str):
+def make_handler(app: App):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"      # keep the connection: a message every ~120 ms
         timeout = 30
@@ -159,9 +165,9 @@ def make_handler(app: App, code: str):
                 self.close_connection = True
                 return self._json(413, {"error": "bad length"})
             raw = self.rfile.read(n)
-            if not hmac.compare_digest(self.headers.get("X-Rocky-Code", "").encode(),
-                                       code.encode()):
-                return self._json(401, {"error": "wrong code"})
+            # Other websites can't send this type here from someone's browser (CORS).
+            if self.headers.get_content_type() != "application/json":
+                return self._json(415, {"error": "send application/json"})
             try:
                 m = json.loads(raw)
                 if self.path == "/api/control":
@@ -170,7 +176,10 @@ def make_handler(app: App, code: str):
                         h = float(h)
                         if not -720 <= h <= 720:       # also refuses nan
                             raise ValueError("bad heading")
-                    out = app.control(str(m["id"])[:40], int(m["seq"]), h)
+                    turn, height = m.get("turn", 0), m.get("height", 0)
+                    if turn not in (-1, 0, 1) or height not in (-1, 0, 1):
+                        raise ValueError("bad turn or height")
+                    out = app.control(str(m["id"])[:40], int(m["seq"]), h, turn, height)
                 elif self.path == "/api/do":
                     out = app.do(m["action"], m.get("value"))
                 else:
@@ -191,19 +200,6 @@ class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
             super().handle_error(request, client_address)
-
-
-def load_code(path: Path = CODE_FILE) -> str:
-    if path.exists():
-        code = path.read_text().strip()
-        if len(code) >= 8:
-            return code
-    path.parent.mkdir(parents=True, exist_ok=True)
-    code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
-    path.unlink(missing_ok=True)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-        f.write(code + "\n")
-    return code
 
 
 def lan_ip() -> str | None:
@@ -231,22 +227,22 @@ def main() -> int:
 
     cfg = config.load()
     speed = cfg.get("trot", {}).get("max_speed_dps") or cfg["motion"]["max_speed_dps"]
-    params = trot_params(cfg, phase_ms=300)
+    params = trot_params(cfg, stride_mm=cfg.get("drive", {}).get("stride_mm"), phase_ms=300)
     robot = None
     app = None
     try:
         robot = Robot(cfg, bus=FakeBus(config.load_servos()) if a.dry_run else None)
         claw = open_claw(cfg.get("claw"), dry_run=a.dry_run)
-        app = App(lambda say: Drive(robot, params, speed, claw, shutdown_settings(), say=say),
+        app = App(lambda say: Drive(robot, params, speed, claw, shutdown_settings(), say=say,
+                                    **drive_options(cfg)),
                   a.dry_run)
-        code = load_code()
-        srv = Server((a.host, a.port), make_handler(app, code))
+        srv = Server((a.host, a.port), make_handler(app))
         print("Rocky app" + (" (DRY RUN: nothing moves)" if a.dry_run else "") + ". Open:")
         if a.host == "0.0.0.0":
             for h in (lan_ip(), socket.gethostname() + ".local"):
                 if h:
-                    print(f"  http://{h}:{a.port}/#{code}")
-        print(f"  http://localhost:{a.port}/#{code}   (on this machine, or VS Code port forwarding)")
+                    print(f"  http://{h}:{a.port}")
+        print(f"  http://localhost:{a.port}   (on this machine, or VS Code port forwarding)")
         print("Ctrl+C = freeze and exit.\n", flush=True)
         srv.serve_forever()
     except KeyboardInterrupt:
